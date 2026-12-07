@@ -99,6 +99,10 @@ async def test_api_health_tick_auth_and_overview() -> None:
                 assert health_resp.status_code == 200
                 assert health_resp.json() == {"status": "ok", "db": "connected"}
 
+                head_resp = await api_client.head("/api/health")
+                assert head_resp.status_code == 200
+                assert head_resp.content == b""
+
                 unauth_resp = await api_client.post("/api/tick")
                 assert unauth_resp.status_code == 401
 
@@ -383,5 +387,9 @@ async def test_api_health_returns_503_when_db_down() -> None:
             resp = await api_client.get("/api/health")
             assert resp.status_code == 503
             assert resp.json()["db"] == "disconnected"
+
+            head_resp = await api_client.head("/api/health")
+            assert head_resp.status_code == 503
+            assert head_resp.content == b""
     finally:
         app.state.db = None

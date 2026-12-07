@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from bson import ObjectId
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -201,25 +201,39 @@ def _report_filter(report_id: str) -> dict[str, Any]:
     return {"$or": [_id_filter(report_id), {"finding_id": report_id}]}
 
 
-@app.get("/api/health")
-async def health_check(db: Any = Depends(get_database)) -> JSONResponse:
-    """Report application and MongoDB connection health."""
+async def _check_db_health(db: Any) -> tuple[bool, str | None]:
     try:
         is_up = await ping_db(db)
-        if is_up:
-            return JSONResponse(
-                status_code=status.HTTP_200_OK,
-                content={"status": "ok", "db": "connected"},
-            )
+        return bool(is_up), None
     except Exception as exc:
+        return False, str(exc)
+
+
+@app.get("/api/health")
+async def health_check_get(db: Any = Depends(get_database)) -> JSONResponse:
+    """Report application and MongoDB connection health."""
+    is_up, detail = await _check_db_health(db)
+    if is_up:
         return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"status": "error", "db": "disconnected", "detail": str(exc)},
+            status_code=status.HTTP_200_OK,
+            content={"status": "ok", "db": "connected"},
         )
 
+    content: dict[str, str] = {"status": "error", "db": "disconnected"}
+    if detail:
+        content["detail"] = detail
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        content={"status": "error", "db": "disconnected"},
+        content=content,
+    )
+
+
+@app.head("/api/health")
+async def health_check_head(db: Any = Depends(get_database)) -> Response:
+    """Lightweight HEAD healthcheck for UptimeRobot and external monitors."""
+    is_up, _ = await _check_db_health(db)
+    return Response(
+        status_code=status.HTTP_200_OK if is_up else status.HTTP_503_SERVICE_UNAVAILABLE
     )
 
 

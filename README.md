@@ -32,7 +32,7 @@ Each `/api/tick` executes Squad 1 -> Squad 2 -> Squad 3 -> Squad 4 (all 16 agent
 
 ## API Endpoints
 
-- `GET /api/health` — Public healthcheck (`{"status": "ok", "db": "connected"}`).
+- `GET /api/health` & `HEAD /api/health` — Public healthchecks (`GET` returns JSON `{"status": "ok", "db": "connected"}`; `HEAD` returns `200`/`503` for UptimeRobot).
 - `POST /api/auth/login` — Public login endpoint (`{"username", "password"}`) returning an HS256 JWT (`{"access_token", "token_type", "username"}`).
 - `POST /api/tick` — Accepts either `Authorization: Bearer <token>` or `X-Cron-Secret`; runs Squad 1 -> 2 -> 3 -> 4 sequentially.
 - `GET /api/overview` — Bearer-protected counts (`programs_count`, `total_assets`, `new_assets`, `in_scope_domains_count`, `cves_count`, `raw_findings_count`, `triaged_findings_count`, `reports_count`, `active_agents_count`, `total_agents_count`) and the last 20 `agent_logs`.
