@@ -20,6 +20,11 @@ async def test_ensure_indexes_enforces_unique_asset_domain_and_logs_timestamp() 
 
     assert db["assets"].indexes["idx_assets_domain_unique"]["unique"] is True
     assert db["assets"].indexes["idx_assets_domain_unique"]["key"] == [("domain", 1)]
+    assert db["scope_domains"].indexes["idx_scope_domains_program_domain_unique"]["unique"] is True
+    assert db["scope_domains"].indexes["idx_scope_domains_program_domain_unique"]["key"] == [
+        ("program_id", 1),
+        ("domain", 1),
+    ]
     assert db["agent_logs"].indexes["idx_agent_logs_timestamp"]["key"] == [("timestamp", -1)]
     assert db["cves"].indexes["idx_cves_cve_id_unique"]["unique"] is True
     assert db["findings"].indexes["idx_findings_asset_dedup_unique"]["unique"] is True

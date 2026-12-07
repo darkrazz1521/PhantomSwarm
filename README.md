@@ -22,7 +22,7 @@ Each `/api/tick` executes Squad 1 -> Squad 2 -> Squad 3 -> Squad 4 (all 16 agent
 9. **CVE Feed Watcher (`app/agents/cve_feed_watcher.py`)**: Syncs latest 20 high/critical advisories from GitHub's public advisories API once every 6 hours into `cves`.
 10. **Tech CVE Matcher (`app/agents/tech_cve_matcher.py`)**: Correlates `assets.tech_stack` with `cves.affected_tech` into deduplicated `raw` findings.
 11. **Security Posture Auditor (`app/agents/security_posture_auditor.py`)**: Audits stored response headers for missing HSTS/CSP/X-Frame-Options or wildcard CORS (`*`) into deduplicated `raw` findings.
-12. **False Positive Killer (`app/agents/false_positive_killer.py`)**: Triages up to 5 `raw` findings per tick using Groq (`llama-3.1-8b-instant`) when `LLM_API_KEY` is configured, or deterministic fallback rules otherwise.
+12. **False Positive Killer (`app/agents/false_positive_killer.py`)**: Triages up to 5 `raw` findings per tick using Groq (`openai/gpt-oss-20b`) when `LLM_API_KEY` is configured, or deterministic fallback rules otherwise.
 
 ### Squad 4 — Reporting & Alerts
 13. **Severity Estimator (`app/agents/severity_estimator.py`)**: Assigns deterministic CVSS v3.1-style base scores (`0.0–10.0`) and normalized severity/priority to scored-pending `triaged` findings.

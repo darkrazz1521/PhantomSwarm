@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -120,8 +121,11 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
     assert "Access-Control-Allow-Origin" in f1["remediation"]
 
     # 2. Groq mode for second finding
+    groq_calls: list[dict[str, Any]] = []
+
     def groq_handler(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "https://api.groq.com/openai/v1/chat/completions"
+        groq_calls.append(json.loads(request.content.decode()))
         return httpx.Response(
             200,
             json={"choices": [{"message": {"content": "1. Upgrade Next.js to >= 15.1.2."}}]},
@@ -137,6 +141,10 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
 
     assert res_llm["status"] == "success"
     assert res_llm["details"]["mode"] == "groq"
+    assert len(groq_calls) == 1
+    assert groq_calls[0]["model"] == "openai/gpt-oss-20b"
+    assert groq_calls[0]["reasoning_effort"] == "low"
+    assert groq_calls[0]["reasoning_format"] == "hidden"
     f2 = await db["findings"].find_one({"asset_domain": "web.example.com"})
     assert "Upgrade Next.js" in f2["remediation"]
 

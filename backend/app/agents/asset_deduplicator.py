@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from pymongo import UpdateOne
 from pymongo.errors import BulkWriteError
 
 from app.agents.base import BaseAgent
@@ -20,7 +21,7 @@ class AssetDeduplicatorAgent(BaseAgent):
         ctx = context if context is not None else {}
         candidates = ctx.get("discovered_assets") or []
 
-        # Deduplicate incoming candidates in memory by normalized domain.
+        # Deduplicate global assets by domain, while retaining each program's ownership.
         unique_by_domain: dict[str, dict[str, Any]] = {}
         for item in candidates:
             if not isinstance(item, dict):
@@ -39,6 +40,12 @@ class AssetDeduplicatorAgent(BaseAgent):
                 "source": str(item.get("source") or "crt.sh"),
             }
 
+        scope_candidates: dict[tuple[str, str], dict[str, Any]] = {}
+        for item in candidates:
+            if isinstance(item, dict) and isinstance(item.get("domain"), str) and item.get("program_id"):
+                domain = item["domain"].strip().lower().rstrip(".")
+                if domain:
+                    scope_candidates[(domain, str(item["program_id"]))] = item
         total_candidates = len(unique_by_domain)
         if total_candidates == 0:
             return {
@@ -89,6 +96,17 @@ class AssetDeduplicatorAgent(BaseAgent):
                 inserted_count = int(exc.details.get("nInserted", 0))
                 race_duplicates = len(write_errors)
 
+        scope_ops = [
+            UpdateOne(
+                {"asset_domain": domain, "program_id": program_id},
+                {"$set": {"asset_domain": domain, "program_id": program_id, "platform": str(item.get("platform") or "unknown"), "root_domain": str(item.get("root_domain") or domain), "sources": list(item.get("sources") or [item.get("source") or "unknown"]), "last_seen_at": now}, "$setOnInsert": {"first_seen_at": now}},
+                upsert=True,
+            )
+            for (domain, program_id), item in scope_candidates.items()
+        ]
+        if scope_ops:
+            await self.db["asset_scopes"].bulk_write(scope_ops, ordered=False)
+
         total_duplicates = len(existing_domains) + race_duplicates
         ctx["new_assets_inserted"] = inserted_count
 
@@ -96,6 +114,7 @@ class AssetDeduplicatorAgent(BaseAgent):
             "total_candidates": total_candidates,
             "existing_duplicates": total_duplicates,
             "new_assets_inserted": inserted_count,
+            "program_asset_mappings": len(scope_ops),
             "summary": (
                 f"Deduplicated {total_candidates} subdomains -> "
                 f"inserted {inserted_count} new, skipped {total_duplicates} existing"

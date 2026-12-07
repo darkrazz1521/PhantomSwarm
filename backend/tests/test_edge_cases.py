@@ -21,6 +21,12 @@ from tests.fakes import FakeMongoDatabase
 @pytest.mark.asyncio
 async def test_subdomain_collector_handles_timeout_and_continues() -> None:
     db = FakeMongoDatabase()
+    await db["programs"].insert_many(
+        [
+            {"program_id": "hackerone:slow", "eligible_for_recon": True},
+            {"program_id": "bugcrowd:fast", "eligible_for_recon": True},
+        ]
+    )
     await db["scope_domains"].insert_many(
         [
             {

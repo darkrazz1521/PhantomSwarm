@@ -46,7 +46,8 @@ def parse_program_scope(
         if target.strip().lower().rstrip("/") in raw_out_exact:
             excluded_count += 1
             continue
-        parsed = parse_domain_target(target, asset_type=asset_type, require_domain_wide=False)
+        # A path-only URL does not authorize domain-wide reconnaissance.
+        parsed = parse_domain_target(target, asset_type=asset_type, require_domain_wide=True)
         if parsed is None:
             continue
 
@@ -75,6 +76,31 @@ def parse_program_scope(
     return final_domains, out_patterns, excluded_count
 
 
+def _path_limited_scope_entries(entries: list[Any]) -> list[str]:
+    """Retain URL/path-only targets for visibility without treating them as host scope."""
+    limited: list[str] = []
+    for entry in entries or []:
+        target, _ = extract_scope_entry(entry)
+        if not target or "://" not in target:
+            continue
+        path = target.split("://", 1)[1].partition("/")[1]
+        if path and path not in {"*"}:
+            limited.append(target)
+    return sorted(set(limited))[:100]
+
+
+def _explicit_apex_domains(entries: list[Any]) -> set[str]:
+    domains: set[str] = set()
+    for entry in entries or []:
+        target, asset_type = extract_scope_entry(entry)
+        if not target:
+            continue
+        parsed = parse_domain_target(target, asset_type=asset_type, require_domain_wide=True)
+        if parsed is not None and not parsed.is_wildcard:
+            domains.add(parsed.domain)
+    return domains
+
+
 class ScopeParserAgent(BaseAgent):
     """Parses program scopes into clean scope_domains while honoring out_of_scope rules."""
 
@@ -88,14 +114,23 @@ class ScopeParserAgent(BaseAgent):
         query: dict[str, Any]
         if target_ids:
             query = {
-                "$or": [
-                    {"program_id": {"$in": target_ids}},
-                    {"scope_dirty": True},
-                    {"scope_parsed_at": None},
+                "$and": [
+                    {"eligible_for_recon": True},
+                    {"$or": [
+                        {"program_id": {"$in": target_ids}},
+                        {"scope_dirty": True},
+                        {"scope_parsed_at": None},
+                    ]},
                 ]
             }
         else:
-            query = {"$or": [{"scope_dirty": True}, {"scope_parsed_at": None}]}
+            query = {
+                "$and": [
+                    {"eligible_for_recon": True},
+                    {"$or": [{"scope_dirty": True}, {"scope_parsed_at": None}]},
+                ]
+            }
+        limit = max(1, self.settings.MAX_PROGRAMS_TO_PARSE_PER_TICK)
 
         now = datetime.now(timezone.utc)
 
@@ -105,11 +140,14 @@ class ScopeParserAgent(BaseAgent):
         total_removed = 0
         parsed_domains_list: list[str] = []
 
-        async for prog in self.db["programs"].find(query):
+        cursor = self.db["programs"].find(query).sort([("updated_at", 1), ("program_id", 1)]).limit(limit)
+        async for prog in cursor:
             program_id = prog["program_id"]
             platform = prog.get("platform", "unknown")
             in_scope_raw = prog.get("in_scope_raw") or []
             out_of_scope_raw = prog.get("out_of_scope_raw") or []
+            path_limited_entries = _path_limited_scope_entries(in_scope_raw)
+            explicit_apex_domains = _explicit_apex_domains(in_scope_raw)
 
             clean_domains, out_patterns, excluded_count = parse_program_scope(
                 in_scope_raw,
@@ -130,6 +168,7 @@ class ScopeParserAgent(BaseAgent):
                         "out_of_scope_patterns": out_patterns,
                         "scope_dirty": False,
                         "scope_parsed_at": now,
+                        "path_limited_scope_entries": path_limited_entries,
                     }
                 },
             )
@@ -146,13 +185,15 @@ class ScopeParserAgent(BaseAgent):
             if clean_domains:
                 scope_ops = [
                     UpdateOne(
-                        {"domain": item.domain},
+                        {"program_id": program_id, "domain": item.domain},
                         {
                             "$set": {
                                 "domain": item.domain,
                                 "program_id": program_id,
                                 "platform": platform,
+                                "eligible_for_recon": True,
                                 "is_wildcard": item.is_wildcard,
+                                "include_apex": item.domain in explicit_apex_domains,
                                 "out_of_scope_patterns": out_patterns,
                                 "updated_at": now,
                             },

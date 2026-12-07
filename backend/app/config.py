@@ -27,10 +27,21 @@ class Settings(BaseSettings):
 
     # Squad 1 settings
     PROGRAMS_PER_TICK: int = 10
+    PROGRAM_SOURCE_MAX_RETRIES: int = 2
+    PROGRAM_SOURCE_RETRY_BASE_SECONDS: float = 0.25
+    PROGRAM_SOURCE_MAX_BYTES: int = 25 * 1024 * 1024
+    MAX_PROGRAMS_TO_PARSE_PER_TICK: int = 25
     DOMAINS_PER_TICK: int = 2
     HACKERTARGET_TIMEOUT_SECONDS: float = 10.0
+    HACKERTARGET_RATE_LIMIT_SECONDS: float = 1.0
     CRT_SH_TIMEOUT_SECONDS: float = 15.0
     CRT_SH_RATE_LIMIT_SECONDS: float = 2.0
+    SUBDOMAIN_SOURCE_MAX_RETRIES: int = 2
+    SUBDOMAIN_SOURCE_RETRY_BASE_SECONDS: float = 0.5
+    SUBDOMAIN_RESPONSE_MAX_BYTES: int = 2 * 1024 * 1024
+    MAX_CRT_RECORDS_PER_DOMAIN: int = 2_000
+    MAX_SUBDOMAINS_PER_DOMAIN: int = 1_000
+    SCOPE_LEASE_SECONDS: int = 120
     HTTP_TIMEOUT_SECONDS: float = 20.0
 
     # Squad 2 settings
@@ -47,7 +58,7 @@ class Settings(BaseSettings):
     MAX_FINDINGS_PER_TICK: int = 5
     LLM_API_KEY: str = ""
     LLM_API_URL: str = "https://api.groq.com/openai/v1/chat/completions"
-    LLM_MODEL: str = "llama-3.1-8b-instant"
+    LLM_MODEL: str = "openai/gpt-oss-20b"
     LLM_TIMEOUT_SECONDS: float = 10.0
 
     # Squad 4 & Dashboard settings

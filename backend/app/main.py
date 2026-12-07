@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import logging
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -13,7 +15,7 @@ from bson import ObjectId
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from app.auth import (
@@ -26,6 +28,7 @@ from app.db import close_db, connect_db, get_db, ping_db
 from app.orchestrator import (
     SQUAD_ORDER,
     VALID_AGENT_NAMES,
+    SwarmLiveTracker,
     SwarmOrchestrator,
     get_disabled_agents,
     get_registered_agents,
@@ -47,6 +50,8 @@ async def lifespan(app: FastAPI):
     _configure_logging(settings.LOG_LEVEL)
 
     app.state.tick_lock = asyncio.Lock()
+    app.state.live_tracker = SwarmLiveTracker()
+    app.state.tick_task = None
     owns_db = getattr(app.state, "db", None) is None
     if owns_db:
         app.state.db = await connect_db(settings)
@@ -54,6 +59,13 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        tick_task: asyncio.Task | None = getattr(app.state, "tick_task", None)
+        if tick_task is not None and not tick_task.done():
+            tick_task.cancel()
+            try:
+                await tick_task
+            except asyncio.CancelledError:
+                pass
         if owns_db:
             await close_db()
             app.state.db = None
@@ -267,6 +279,51 @@ async def login(
     }
 
 
+def _get_live_tracker(request: Request) -> SwarmLiveTracker:
+    tracker = getattr(request.app.state, "live_tracker", None)
+    if tracker is None:
+        tracker = SwarmLiveTracker()
+        request.app.state.live_tracker = tracker
+    return tracker
+
+
+def _get_tick_lock(request: Request) -> asyncio.Lock:
+    tick_lock = getattr(request.app.state, "tick_lock", None)
+    if tick_lock is None:
+        tick_lock = asyncio.Lock()
+        request.app.state.tick_lock = tick_lock
+    return tick_lock
+
+
+async def _run_background_tick(
+    app_state: Any,
+    tick_lock: asyncio.Lock,
+    tracker: SwarmLiveTracker,
+    db: Any,
+    settings: Settings,
+    http_client: Any,
+    run_id: str,
+) -> None:
+    try:
+        orchestrator = SwarmOrchestrator(
+            db=db,
+            settings=settings,
+            http_client=http_client,
+            tracker=tracker,
+            run_id=run_id,
+        )
+        await orchestrator.run()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logging.getLogger(__name__).exception("Background tick run '%s' failed", run_id)
+    finally:
+        if tick_lock.locked():
+            tick_lock.release()
+        if getattr(app_state, "tick_task", None) is asyncio.current_task():
+            app_state.tick_task = None
+
+
 @app.post("/api/tick", dependencies=[Depends(verify_tick_auth)])
 async def trigger_tick(
     request: Request,
@@ -274,10 +331,8 @@ async def trigger_tick(
     settings: Settings = Depends(get_runtime_settings),
 ) -> JSONResponse:
     """Trigger one sequential Squad 1 -> 2 -> 3 -> 4 pass."""
-    tick_lock: asyncio.Lock | None = getattr(request.app.state, "tick_lock", None)
-    if tick_lock is None:
-        tick_lock = asyncio.Lock()
-        request.app.state.tick_lock = tick_lock
+    tick_lock = _get_tick_lock(request)
+    tracker = _get_live_tracker(request)
 
     if tick_lock.locked():
         return JSONResponse(
@@ -287,10 +342,123 @@ async def trigger_tick(
 
     async with tick_lock:
         http_client = getattr(request.app.state, "http_client", None)
-        orchestrator = SwarmOrchestrator(db=db, settings=settings, http_client=http_client)
+        run_id = f"run-{uuid.uuid4().hex[:12]}"
+        orchestrator = SwarmOrchestrator(
+            db=db,
+            settings=settings,
+            http_client=http_client,
+            tracker=tracker,
+            run_id=run_id,
+        )
         summary = await orchestrator.run()
 
     return JSONResponse(status_code=status.HTTP_200_OK, content=jsonable_encoder(summary))
+
+
+@app.post("/api/tick/start", dependencies=[Depends(verify_bearer_token)])
+async def start_tick_background(
+    request: Request,
+    db: Any = Depends(get_database),
+    settings: Settings = Depends(get_runtime_settings),
+) -> JSONResponse:
+    """Launch a sequential swarm tick in a background asyncio task and return immediately."""
+    tick_lock = _get_tick_lock(request)
+    tracker = _get_live_tracker(request)
+
+    if tick_lock.locked():
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"status": "busy", "detail": "A swarm tick is already in progress"},
+        )
+
+    await tick_lock.acquire()
+    run_id = f"run-{uuid.uuid4().hex[:12]}"
+    try:
+        await tracker.emit(
+            "tick_started",
+            {
+                "run_id": run_id,
+                "started_at": datetime.now(timezone.utc).isoformat(),
+                "total_agents": len(VALID_AGENT_NAMES),
+            },
+            db=db,
+        )
+        http_client = getattr(request.app.state, "http_client", None)
+        task = asyncio.create_task(
+            _run_background_tick(
+                app_state=request.app.state,
+                tick_lock=tick_lock,
+                tracker=tracker,
+                db=db,
+                settings=settings,
+                http_client=http_client,
+                run_id=run_id,
+            )
+        )
+        request.app.state.tick_task = task
+    except Exception:
+        if tick_lock.locked():
+            tick_lock.release()
+        raise
+
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={"run_id": run_id, "status": "started"},
+    )
+
+
+@app.get("/api/tick/live", dependencies=[Depends(verify_bearer_token)])
+async def get_live_tick_state(
+    request: Request,
+    db: Any = Depends(get_database),
+) -> JSONResponse:
+    """Return current live run telemetry and the most recent completed run trace."""
+    tracker = _get_live_tracker(request)
+    snapshot = await tracker.load_snapshot_with_fallback(db)
+    return JSONResponse(status_code=status.HTTP_200_OK, content=jsonable_encoder(snapshot))
+
+
+@app.get("/api/tick/stream", dependencies=[Depends(verify_bearer_token)])
+async def stream_live_tick(
+    request: Request,
+    once: bool = Query(default=False),
+    db: Any = Depends(get_database),
+) -> StreamingResponse:
+    """Stream real-time tick lifecycle and agent execution events via SSE."""
+    tracker = _get_live_tracker(request)
+    await tracker.load_snapshot_with_fallback(db)
+    initial_snapshot, queue = tracker.subscribe()
+
+    async def event_generator():
+        try:
+            yield f"event: snapshot\ndata: {json.dumps(jsonable_encoder(initial_snapshot))}\n\n"
+            if once:
+                return
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    frame = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield (
+                        f"event: {frame['event']}\n"
+                        f"data: {json.dumps(jsonable_encoder(frame['data']))}\n\n"
+                    )
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            tracker.unsubscribe(queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.get("/api/programs", dependencies=[Depends(verify_bearer_token)])

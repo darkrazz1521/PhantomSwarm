@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
-from pymongo.errors import ConfigurationError
+from pymongo.errors import ConfigurationError, OperationFailure
 
 from app.config import Settings, get_settings
 
@@ -58,6 +58,11 @@ async def ensure_indexes(db: Any) -> None:
         unique=True,
         name="idx_assets_domain_unique",
     )
+    await db["asset_scopes"].create_index(
+        [("asset_domain", 1), ("program_id", 1)],
+        unique=True,
+        name="idx_asset_scopes_asset_program_unique",
+    )
     await db["assets"].create_index(
         [("is_new", 1)],
         name="idx_assets_is_new",
@@ -75,14 +80,34 @@ async def ensure_indexes(db: Any) -> None:
         unique=True,
         name="idx_programs_program_id_unique",
     )
-    await db["scope_domains"].create_index(
-        [("domain", 1)],
+    await db["programs"].create_index(
+        [("platform", 1), ("is_active", 1), ("eligible_for_recon", 1)],
+        name="idx_programs_recon_eligibility",
+    )
+    await db["source_state"].create_index(
+        [("agent", 1), ("platform", 1)],
         unique=True,
-        name="idx_scope_domains_domain_unique",
+        name="idx_source_state_agent_platform_unique",
+    )
+    # Migrate the former global-domain unique index. A domain may legitimately
+    # belong to several bounty programs with different policies and exclusions.
+    try:
+        await db["scope_domains"].drop_index("idx_scope_domains_domain_unique")
+    except OperationFailure as exc:
+        if exc.code != 27:  # IndexNotFound
+            raise
+    await db["scope_domains"].create_index(
+        [("program_id", 1), ("domain", 1)],
+        unique=True,
+        name="idx_scope_domains_program_domain_unique",
     )
     await db["scope_domains"].create_index(
         [("last_checked_at", 1), ("updated_at", 1)],
         name="idx_scope_domains_oldest_checked",
+    )
+    await db["scope_domains"].create_index(
+        [("program_id", 1), ("lease_until", 1)],
+        name="idx_scope_domains_lease",
     )
     await db["cves"].create_index(
         [("cve_id", 1)],

@@ -279,7 +279,7 @@ def matches_out_of_scope(domain: str, out_patterns: Iterable[str]) -> bool:
 
         if pattern.startswith("*."):
             base = pattern[2:]
-            if candidate == base or candidate.endswith(f".{base}"):
+            if candidate.endswith(f".{base}"):
                 return True
         elif "*" in pattern:
             regex = "^" + re.escape(pattern).replace(r"\*", r"[^.]+") + "$"

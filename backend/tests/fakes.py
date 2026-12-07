@@ -35,6 +35,9 @@ def _matches_filter(doc: dict[str, Any], filt: dict[str, Any] | None) -> bool:
         if key == "$or":
             if not any(_matches_filter(doc, sub) for sub in val):
                 return False
+        elif key == "$and":
+            if not all(_matches_filter(doc, sub) for sub in val):
+                return False
         elif not _match_condition(doc.get(key), val):
             return False
     return True
@@ -178,6 +181,9 @@ class FakeCollection:
         self.indexes[idx_name] = {"key": key_list, "unique": unique}
         return idx_name
 
+    async def drop_index(self, name: str) -> None:
+        self.indexes.pop(name, None)
+
     def _check_unique_violation(
         self,
         candidate: dict[str, Any],
@@ -248,6 +254,8 @@ class FakeCollection:
                 updated = copy.deepcopy(existing)
                 for k, v in update.get("$set", {}).items():
                     updated[k] = copy.deepcopy(v)
+                for k in update.get("$unset", {}):
+                    updated.pop(k, None)
                 for k, v in update.get("$inc", {}).items():
                     updated[k] = updated.get(k, 0) + v
                 for k, v in update.get("$addToSet", {}).items():
@@ -275,6 +283,8 @@ class FakeCollection:
             new_doc[k] = copy.deepcopy(v)
         for k, v in update.get("$set", {}).items():
             new_doc[k] = copy.deepcopy(v)
+        for k in update.get("$unset", {}):
+            new_doc.pop(k, None)
         for k, v in update.get("$inc", {}).items():
             new_doc[k] = new_doc.get(k, 0) + v
         for k, v in update.get("$addToSet", {}).items():

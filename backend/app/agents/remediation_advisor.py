@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, build_groq_chat_payload, strip_think_blocks
 from app.config import Settings
 
 
@@ -87,11 +87,11 @@ class RemediationAdvisorAgent(BaseAgent):
             "severity": finding.get("severity"),
             "evidence": finding.get("evidence"),
         }
-        request_body = {
-            "model": self.settings.LLM_MODEL,
-            "temperature": 0.0,
-            "max_tokens": 220,
-            "messages": [
+        request_body = build_groq_chat_payload(
+            model=self.settings.LLM_MODEL,
+            max_tokens=600,
+            json_mode=False,
+            messages=[
                 {
                     "role": "system",
                     "content": (
@@ -105,7 +105,7 @@ class RemediationAdvisorAgent(BaseAgent):
                     "content": json.dumps(payload_ctx, separators=(",", ":"), default=str),
                 },
             ],
-        }
+        )
 
         try:
             response = await client.post(
@@ -119,7 +119,7 @@ class RemediationAdvisorAgent(BaseAgent):
             )
             response.raise_for_status()
             data = response.json()
-            advice = str(data["choices"][0]["message"]["content"]).strip()
+            advice = strip_think_blocks(data["choices"][0]["message"]["content"])
             if not advice:
                 raise ValueError("Empty LLM remediation text")
             return advice[:1500], "groq"

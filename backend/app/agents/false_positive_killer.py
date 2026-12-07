@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, build_groq_chat_payload, strip_think_blocks
 from app.config import Settings
 
 _VALID_PRIORITIES = frozenset({"low", "medium", "high"})
@@ -93,7 +93,7 @@ def deterministic_triage(finding: dict[str, Any]) -> tuple[bool, str, str]:
 
 def _parse_llm_triage_json(raw_content: str) -> tuple[bool, str, str]:
     """Parse strict JSON triage response from Groq chat completions."""
-    cleaned = raw_content.strip()
+    cleaned = strip_think_blocks(raw_content)
     if cleaned.startswith("```"):
         lines = [line for line in cleaned.splitlines() if not line.strip().startswith("```")]
         cleaned = "\n".join(lines).strip()
@@ -146,12 +146,11 @@ class FalsePositiveKillerAgent(BaseAgent):
             "evidence": finding.get("evidence"),
         }
 
-        request_body = {
-            "model": self.settings.LLM_MODEL,
-            "temperature": 0.0,
-            "max_tokens": 200,
-            "response_format": {"type": "json_object"},
-            "messages": [
+        request_body = build_groq_chat_payload(
+            model=self.settings.LLM_MODEL,
+            max_tokens=512,
+            json_mode=True,
+            messages=[
                 {
                     "role": "system",
                     "content": (
@@ -165,7 +164,7 @@ class FalsePositiveKillerAgent(BaseAgent):
                     "content": json.dumps(prompt_payload, separators=(",", ":"), default=str),
                 },
             ],
-        }
+        )
 
         try:
             response = await client.post(

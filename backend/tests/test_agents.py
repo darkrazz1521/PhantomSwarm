@@ -11,7 +11,7 @@ import pytest
 
 from app.agents.asset_deduplicator import AssetDeduplicatorAgent
 from app.agents.base import BaseAgent
-from app.agents.program_watcher import ProgramWatcherAgent
+from app.agents.program_watcher import ProgramWatcherAgent, _compute_scope_hash, _normalize_program
 from app.agents.scope_parser import ScopeParserAgent
 from app.agents.subdomain_collector import SubdomainCollectorAgent
 from app.config import Settings
@@ -103,6 +103,122 @@ async def test_program_watcher_upserts_up_to_10_and_rotates_unseen() -> None:
 
 
 @pytest.mark.asyncio
+async def test_program_watcher_uses_etag_cache_and_records_source_health() -> None:
+    db = FakeMongoDatabase()
+    await db["source_state"].insert_many(
+        [
+            {"_id": "program_watcher:hackerone", "etag": '"h1-v1"'},
+            {"_id": "program_watcher:bugcrowd", "etag": '"bc-v1"'},
+        ]
+    )
+    seen_etags: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_etags.append(request.headers.get("if-none-match"))
+        return httpx.Response(304)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await ProgramWatcherAgent(db, Settings(PROGRAMS_PER_TICK=5), client).execute({})
+
+    assert result["status"] == "success"
+    assert result["details"]["programs_selected"] == 0
+    assert seen_etags == ['"h1-v1"', '"bc-v1"']
+    states = await db["source_state"].find({}).to_list(length=10)
+    assert {state["status"] for state in states} == {"not_modified"}
+    assert all(state["consecutive_failures"] == 0 for state in states)
+
+
+@pytest.mark.asyncio
+async def test_program_watcher_deduplicates_feed_and_deactivates_missing_programs() -> None:
+    db = FakeMongoDatabase()
+    await db["programs"].insert_one(
+        {
+            "program_id": "hackerone:removed",
+            "platform": "hackerone",
+            "is_active": True,
+            "eligible_for_recon": True,
+        }
+    )
+    await db["scope_domains"].insert_one(
+        {"domain": "removed.example", "program_id": "hackerone:removed"}
+    )
+    feed_item = {
+        "handle": "current",
+        "name": "Current program",
+        "targets": {"in_scope": [{"asset_identifier": "*.current.example"}], "out_of_scope": []},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "hackerone" in str(request.url):
+            return httpx.Response(200, json=[feed_item, feed_item])
+        return httpx.Response(200, json=[])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await ProgramWatcherAgent(db, Settings(PROGRAMS_PER_TICK=5), client).execute({})
+
+    assert result["status"] == "success"
+    assert result["details"]["programs_selected"] == 1
+    assert result["details"]["programs_deactivated"] == 1
+    removed = await db["programs"].find_one({"program_id": "hackerone:removed"})
+    assert removed is not None and removed["is_active"] is False
+    assert await db["scope_domains"].count_documents({"program_id": "hackerone:removed"}) == 0
+
+
+@pytest.mark.asyncio
+async def test_program_watcher_never_schedules_ineligible_programs_or_stale_scope() -> None:
+    db = FakeMongoDatabase()
+    feed = [
+        {"handle": "private", "private": True, "targets": {"in_scope": [{"asset_identifier": "*.private.example"}]}},
+        {"handle": "closed", "status": "closed", "targets": {"in_scope": [{"asset_identifier": "*.closed.example"}]}},
+    ]
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=feed))) as client:
+        result = await ProgramWatcherAgent(db, Settings(PROGRAMS_PER_TICK=10), client).execute({})
+
+    assert result["status"] == "success"
+    assert result["details"]["programs_selected"] == 0
+    assert await db["programs"].count_documents({}) == 0
+
+
+@pytest.mark.asyncio
+async def test_scope_parser_keeps_shared_domains_per_program_and_path_scope_as_metadata() -> None:
+    db = FakeMongoDatabase()
+    shared_scope = [{"asset_identifier": "*.shared.example", "asset_type": "WILDCARD"}]
+    for program_id, platform in (("hackerone:one", "hackerone"), ("bugcrowd:two", "bugcrowd")):
+        await db["programs"].insert_one(
+            {
+                "program_id": program_id,
+                "platform": platform,
+                "eligible_for_recon": True,
+                "scope_dirty": True,
+                "scope_parsed_at": None,
+                "in_scope_raw": shared_scope + [{"asset_identifier": "https://shared.example/only-here", "asset_type": "URL"}],
+                "out_of_scope_raw": [],
+            }
+        )
+
+    result = await ScopeParserAgent(db).execute({})
+    assert result["status"] == "success"
+    rows = await db["scope_domains"].find({"domain": "shared.example"}).to_list(length=10)
+    assert {row["program_id"] for row in rows} == {"hackerone:one", "bugcrowd:two"}
+    program = await db["programs"].find_one({"program_id": "hackerone:one"})
+    assert program is not None and program["path_limited_scope_entries"] == ["https://shared.example/only-here"]
+
+
+def test_scope_hash_is_order_independent_and_false_strings_are_not_bounties() -> None:
+    first_scope = [{"asset_identifier": "*.a.example"}, {"asset_identifier": "*.b.example"}]
+    second_scope = list(reversed(first_scope))
+    assert _compute_scope_hash(first_scope, []) == _compute_scope_hash(second_scope, [])
+    normalized = _normalize_program(
+        "hackerone",
+        {"handle": "no-bounty", "offers_bounties": "false", "targets": {}},
+    )
+    assert normalized is not None and normalized["offers_bounties"] is False
+    zero_payout = _normalize_program("bugcrowd", {"handle": "zero", "max_payout": "0", "targets": {}})
+    assert zero_payout is not None and zero_payout["offers_bounties"] is False
+
+
+@pytest.mark.asyncio
 async def test_scope_parser_and_subdomain_collector_and_deduplicator_pipeline() -> None:
     db = FakeMongoDatabase()
     now = datetime.now(timezone.utc)
@@ -115,6 +231,7 @@ async def test_scope_parser_and_subdomain_collector_and_deduplicator_pipeline() 
                 "platform": "hackerone",
                 "handle": "alpha",
                 "name": "Alpha",
+                "eligible_for_recon": True,
                 "in_scope_raw": [{"asset_identifier": "*.alpha.com", "asset_type": "WILDCARD"}],
                 "out_of_scope_raw": [{"asset_identifier": "staging.alpha.com", "asset_type": "URL"}],
                 "scope_dirty": True,
@@ -126,6 +243,7 @@ async def test_scope_parser_and_subdomain_collector_and_deduplicator_pipeline() 
                 "platform": "bugcrowd",
                 "handle": "beta",
                 "name": "Beta",
+                "eligible_for_recon": True,
                 "in_scope_raw": [{"target": "https://*.beta.io", "type": "website"}],
                 "out_of_scope_raw": [],
                 "scope_dirty": True,
@@ -205,8 +323,8 @@ async def test_scope_parser_and_subdomain_collector_and_deduplicator_pipeline() 
     assert col_res["details"]["domains_checked"] == 2
     assert col_res["details"]["sources"] == {"hackertarget": 1, "crt.sh": 1}
 
-    # alpha.com succeeded via HackerTarget so crt.sh must not be called for alpha.com.
-    assert not any("crt.sh" in u and "alpha.com" in u for u in requested_urls)
+    # Both passive sources are queried; HackerTarget remains usable if crt.sh enrichment fails.
+    assert any("crt.sh" in u and "alpha.com" in u for u in requested_urls)
     assert any("crt.sh/?q=%." in u or "crt.sh/?q=%25." in u for u in requested_urls)
     assert all("user-agent" in h for h in request_headers)
 
@@ -233,6 +351,12 @@ async def test_scope_parser_and_subdomain_collector_and_deduplicator_pipeline() 
 async def test_subdomain_collector_hackertarget_primary_and_crt_sh_fallback() -> None:
     db = FakeMongoDatabase()
     now = datetime.now(timezone.utc)
+    await db["programs"].insert_many(
+        [
+            {"program_id": "hackerone:primary", "eligible_for_recon": True},
+            {"program_id": "bugcrowd:fallback", "eligible_for_recon": True},
+        ]
+    )
     await db["scope_domains"].insert_many(
         [
             {
@@ -314,7 +438,6 @@ async def test_subdomain_collector_hackertarget_primary_and_crt_sh_fallback() ->
     assets_by_domain = {item["domain"]: item for item in ctx["discovered_assets"]}
     assert set(assets_by_domain.keys()) == {
         "portal.primary.example.com",
-        "fallback.example.org",
         "api.fallback.example.org",
     }
     assert assets_by_domain["portal.primary.example.com"]["source"] == "hackertarget"
@@ -323,7 +446,8 @@ async def test_subdomain_collector_hackertarget_primary_and_crt_sh_fallback() ->
     # Verify timeouts and User-Agent headers per source.
     ht_calls = [c for c in calls if "api.hackertarget.com" in c[0]]
     crt_calls = [c for c in calls if "crt.sh" in c[0]]
-    assert len(ht_calls) == 2
-    assert len(crt_calls) == 1
+    # Transient source failures are retried before the collector continues.
+    assert len(ht_calls) == 4
+    assert len(crt_calls) == 4
     assert all(c[1] == 10.0 and c[2] for c in ht_calls)
     assert crt_calls[0][1] == 15.0 and crt_calls[0][2]

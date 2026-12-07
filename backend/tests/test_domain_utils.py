@@ -62,6 +62,7 @@ def test_matches_out_of_scope_patterns() -> None:
     assert matches_out_of_scope("staging.example.com", patterns) is True
     assert matches_out_of_scope("v2.staging.example.com", patterns) is True
     assert matches_out_of_scope("db.internal.example.com", patterns) is True
+    assert matches_out_of_scope("internal.example.com", patterns) is False
     assert matches_out_of_scope("dev-1.example.com", patterns) is True
     assert matches_out_of_scope("api.example.com", patterns) is False
     assert matches_out_of_scope("notstaging.example.com", patterns) is False
@@ -71,3 +72,10 @@ def test_normalize_crt_hostname() -> None:
     assert normalize_crt_hostname("*.API.Example.COM.") == "api.example.com"
     assert normalize_crt_hostname("user@example.com") is None
     assert normalize_crt_hostname("127.0.0.1") is None
+
+
+def test_path_limited_url_is_not_converted_to_domain_wide_scope() -> None:
+    domains, _, _ = parse_program_scope(
+        [{"asset_identifier": "https://example.com/allowed/path", "asset_type": "URL"}], []
+    )
+    assert domains == []

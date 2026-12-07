@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from itertools import zip_longest
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,6 +19,52 @@ from app.agents.base import BaseAgent
 from app.config import Settings
 
 _SLUG_CLEAN_RE = re.compile(r"[^a-z0-9_-]+")
+_INACTIVE_VALUES = frozenset({"closed", "disabled", "inactive", "retired", "suspended"})
+
+
+def _canonicalize(value: Any) -> Any:
+    """Make equivalent JSON-like values stable before hashing them."""
+    if isinstance(value, dict):
+        return {str(key): _canonicalize(item) for key, item in sorted(value.items())}
+    if isinstance(value, list):
+        canonical_items = [_canonicalize(item) for item in value]
+        return sorted(
+            canonical_items,
+            key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":"), default=str),
+        )
+    return value
+
+
+def _as_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes", "y"}:
+            return True
+        if normalized in {"false", "0", "no", "n", ""}:
+            return False
+    return default
+
+
+def _has_positive_payout(value: Any) -> bool:
+    try:
+        return float(str(value).replace(",", "").strip()) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _retry_after_seconds(response: httpx.Response, fallback: float) -> float:
+    raw = response.headers.get("retry-after", "").strip()
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        try:
+            return max(0.0, (parsedate_to_datetime(raw) - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, IndexError):
+            return fallback
 
 
 def _slug_from_url(url: str | None) -> str:
@@ -37,7 +85,10 @@ def _slugify(value: str | None) -> str:
 
 def _compute_scope_hash(in_scope: list[Any], out_of_scope: list[Any]) -> str:
     payload = json.dumps(
-        {"in_scope": in_scope, "out_of_scope": out_of_scope},
+        {
+            "in_scope": _canonicalize(in_scope),
+            "out_of_scope": _canonicalize(out_of_scope),
+        },
         sort_keys=True,
         separators=(",", ":"),
         default=str,
@@ -69,7 +120,12 @@ def _normalize_program(platform: str, raw: dict[str, Any]) -> dict[str, Any] | N
         targets.get("out_of_scope") if isinstance(targets.get("out_of_scope"), list) else []
     )
 
-    offers_bounties = bool(raw.get("offers_bounties", bool(raw.get("max_payout"))))
+    offers_bounties = _as_bool(
+        raw.get("offers_bounties"), default=_has_positive_payout(raw.get("max_payout"))
+    )
+    status_value = str(raw.get("status") or raw.get("state") or "").strip().lower()
+    is_active = status_value not in _INACTIVE_VALUES and not _as_bool(raw.get("is_closed"))
+    is_public = not _as_bool(raw.get("private")) and not _as_bool(raw.get("is_private"))
     program_id = f"{platform}:{handle}"
 
     return {
@@ -79,6 +135,9 @@ def _normalize_program(platform: str, raw: dict[str, Any]) -> dict[str, Any] | N
         "name": name or handle,
         "url": url,
         "offers_bounties": offers_bounties,
+        "is_active": is_active,
+        "is_public": is_public,
+        "eligible_for_recon": bool(is_active and is_public and in_scope),
         "in_scope_raw": in_scope,
         "out_of_scope_raw": out_of_scope,
         "scope_hash": _compute_scope_hash(in_scope, out_of_scope),
@@ -105,9 +164,18 @@ class ProgramWatcherAgent(BaseAgent):
         client: httpx.AsyncClient,
         platform: str,
         url: str,
-    ) -> list[dict[str, Any]]:
-        response = await client.get(url)
+        etag: str | None,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        headers = {"If-None-Match": etag} if etag else None
+        response = await client.get(url, headers=headers)
+        if response.status_code == httpx.codes.NOT_MODIFIED:
+            return [], {"status": "not_modified", "http_status": response.status_code, "etag": etag}
         response.raise_for_status()
+        declared_size = response.headers.get("content-length")
+        if declared_size and int(declared_size) > self.settings.PROGRAM_SOURCE_MAX_BYTES:
+            raise ValueError(f"{platform} feed exceeds configured byte limit")
+        if len(response.content) > self.settings.PROGRAM_SOURCE_MAX_BYTES:
+            raise ValueError(f"{platform} feed exceeds configured byte limit")
         payload = response.json()
         if not isinstance(payload, list):
             raise ValueError(f"Expected JSON list from {platform} feed, got {type(payload).__name__}")
@@ -120,7 +188,73 @@ class ProgramWatcherAgent(BaseAgent):
 
         # Free raw response payload immediately for Render 512MB RAM budget.
         del payload
-        return normalized
+        return normalized, {
+            "status": "fetched",
+            "http_status": response.status_code,
+            "etag": response.headers.get("etag"),
+            "response_bytes": len(response.content),
+        }
+
+    async def _fetch_with_retry(
+        self,
+        client: httpx.AsyncClient,
+        platform: str,
+        url: str,
+        etag: str | None,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        retries = max(0, self.settings.PROGRAM_SOURCE_MAX_RETRIES)
+        for attempt in range(retries + 1):
+            try:
+                candidates, metadata = await self._fetch_source(client, platform, url, etag)
+                metadata["attempts"] = attempt + 1
+                return candidates, metadata
+            except (httpx.HTTPError, ValueError) as exc:
+                retryable = isinstance(exc, httpx.HTTPError) and (
+                    not isinstance(exc, httpx.HTTPStatusError)
+                    or exc.response.status_code in {429, 500, 502, 503, 504}
+                )
+                if attempt >= retries or not retryable:
+                    raise
+                fallback_delay = self.settings.PROGRAM_SOURCE_RETRY_BASE_SECONDS * (2**attempt)
+                delay = (
+                    _retry_after_seconds(exc.response, fallback_delay)
+                    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
+                    else fallback_delay
+                )
+                await asyncio.sleep(delay)
+        raise RuntimeError("unreachable")
+
+    async def _record_source_state(
+        self,
+        platform: str,
+        metadata: dict[str, Any] | None,
+        error: str | None,
+        now: datetime,
+    ) -> None:
+        state_id = f"{self.name}:{platform}"
+        set_fields: dict[str, Any] = {
+            "agent": self.name,
+            "platform": platform,
+            "last_checked_at": now,
+            "last_error": error,
+        }
+        if metadata:
+            set_fields.update({key: value for key, value in metadata.items() if value is not None})
+            if metadata.get("status") in {"fetched", "not_modified"}:
+                set_fields["last_success_at"] = now
+                set_fields["consecutive_failures"] = 0
+        if error:
+            set_fields["status"] = "error"
+
+        await self.db["source_state"].update_one(
+            {"_id": state_id},
+            {
+                "$set": set_fields,
+                "$setOnInsert": {"created_at": now},
+                "$inc": {"consecutive_failures": 1} if error else {},
+            },
+            upsert=True,
+        )
 
     async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
         ctx = context if context is not None else {}
@@ -140,21 +274,42 @@ class ProgramWatcherAgent(BaseAgent):
 
         candidates_by_platform: dict[str, list[dict[str, Any]]] = {}
         fetch_errors: dict[str, str] = {}
+        source_metadata: dict[str, dict[str, Any]] = {}
+        fetched_platforms: set[str] = set()
+        now = datetime.now(timezone.utc)
 
         try:
             for platform, url in sources:
+                source_state = await self.db["source_state"].find_one({"_id": f"{self.name}:{platform}"})
+                etag = source_state.get("etag") if source_state else None
                 try:
-                    candidates_by_platform[platform] = await self._fetch_source(client, platform, url)
+                    candidates, metadata = await self._fetch_with_retry(client, platform, url, etag)
+                    candidates_by_platform[platform] = candidates
+                    source_metadata[platform] = metadata
+                    if metadata["status"] == "fetched":
+                        fetched_platforms.add(platform)
+                    await self._record_source_state(platform, metadata, None, now)
                 except Exception as exc:
                     fetch_errors[platform] = f"{type(exc).__name__}: {exc}"
                     self.logger.warning("Failed fetching %s targets: %s", platform, exc)
                     candidates_by_platform[platform] = []
+                    await self._record_source_state(platform, None, fetch_errors[platform], now)
         finally:
             if owns_client:
                 await client.aclose()
 
         if len(fetch_errors) == len(sources):
             raise RuntimeError(f"All bounty-targets-data fetches failed: {fetch_errors}")
+
+        # Remove duplicate entries before scheduling and interleave platforms fairly.
+        for platform, candidates in candidates_by_platform.items():
+            candidates_by_platform[platform] = list(
+                {candidate["program_id"]: candidate for candidate in candidates}.values()
+            )
+        source_snapshots = {
+            platform: {candidate["program_id"]: candidate for candidate in candidates}
+            for platform, candidates in candidates_by_platform.items()
+        }
 
         # Interleave HackerOne & Bugcrowd so both platforms rotate evenly.
         interleaved: list[dict[str, Any]] = []
@@ -171,46 +326,56 @@ class ProgramWatcherAgent(BaseAgent):
         candidates_by_platform.clear()
 
         existing_meta: dict[str, tuple[datetime | None, str | None]] = {}
+        existing_rows: list[dict[str, Any]] = []
         async for row in self.db["programs"].find(
             {},
-            {"_id": 0, "program_id": 1, "updated_at": 1, "scope_hash": 1},
+            {
+                "_id": 0,
+                "program_id": 1,
+                "platform": 1,
+                "updated_at": 1,
+                "scope_hash": 1,
+                "is_active": 1,
+            },
         ):
             pid = row.get("program_id")
             if pid:
                 existing_meta[pid] = (row.get("updated_at"), row.get("scope_hash"))
+                existing_rows.append(row)
 
-        unseen_with_scope: list[dict[str, Any]] = []
-        unseen_empty: list[dict[str, Any]] = []
-        existing_candidates: list[tuple[datetime, dict[str, Any]]] = []
+        unseen_eligible: list[dict[str, Any]] = []
+        changed_eligible: list[tuple[datetime, dict[str, Any]]] = []
+        existing_eligible: list[tuple[datetime, dict[str, Any]]] = []
 
         epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
         for prog in interleaved:
             pid = prog["program_id"]
+            if not prog["eligible_for_recon"]:
+                continue
             if pid not in existing_meta:
-                if prog["in_scope_raw"]:
-                    unseen_with_scope.append(prog)
-                else:
-                    unseen_empty.append(prog)
+                unseen_eligible.append(prog)
             else:
                 updated_at, _ = existing_meta[pid]
                 sort_ts = updated_at if isinstance(updated_at, datetime) else epoch
-                existing_candidates.append((sort_ts, prog))
+                if existing_meta[pid][1] != prog["scope_hash"]:
+                    changed_eligible.append((sort_ts, prog))
+                else:
+                    existing_eligible.append((sort_ts, prog))
 
         del interleaved
 
         limit = max(1, self.settings.PROGRAMS_PER_TICK)
         selected: list[dict[str, Any]] = []
-        selected.extend(unseen_with_scope[:limit])
+        selected.extend(unseen_eligible[:limit])
         if len(selected) < limit:
-            selected.extend(unseen_empty[: limit - len(selected)])
-        if len(selected) < limit and existing_candidates:
-            existing_candidates.sort(key=lambda pair: pair[0])
-            needed = limit - len(selected)
-            selected.extend(pair[1] for pair in existing_candidates[:needed])
+            changed_eligible.sort(key=lambda pair: pair[0])
+            selected.extend(pair[1] for pair in changed_eligible[: limit - len(selected)])
+        if len(selected) < limit:
+            existing_eligible.sort(key=lambda pair: pair[0])
+            selected.extend(pair[1] for pair in existing_eligible[: limit - len(selected)])
 
-        del unseen_with_scope, unseen_empty, existing_candidates
+        del unseen_eligible, changed_eligible, existing_eligible
 
-        now = datetime.now(timezone.utc)
         ops: list[UpdateOne] = []
         upserted_ids: list[str] = []
 
@@ -227,9 +392,13 @@ class ProgramWatcherAgent(BaseAgent):
                 "name": prog["name"],
                 "url": prog["url"],
                 "offers_bounties": prog["offers_bounties"],
+                "is_active": prog["is_active"],
+                "is_public": prog["is_public"],
+                "eligible_for_recon": prog["eligible_for_recon"],
                 "in_scope_raw": prog["in_scope_raw"],
                 "out_of_scope_raw": prog["out_of_scope_raw"],
                 "scope_hash": prog["scope_hash"],
+                "last_seen_at": now,
                 "updated_at": now,
             }
             if scope_changed:
@@ -258,6 +427,52 @@ class ProgramWatcherAgent(BaseAgent):
             inserted_count = bulk_result.upserted_count
             modified_count = bulk_result.modified_count
 
+        # A fresh non-empty source snapshot is authoritative for its platform.
+        # Mark absent programs inactive and reactivate known programs that reappear.
+        deactivated_count = 0
+        for platform in fetched_platforms:
+            snapshot = source_snapshots.get(platform, {})
+            if not snapshot:
+                continue
+            for row in existing_rows:
+                if row.get("platform") != platform:
+                    continue
+                pid = str(row.get("program_id") or "")
+                if pid not in snapshot:
+                    if row.get("is_active", True):
+                        await self.db["programs"].update_one(
+                            {"program_id": pid},
+                            {
+                                "$set": {
+                                    "is_active": False,
+                                    "eligible_for_recon": False,
+                                    "deactivated_at": now,
+                                    "updated_at": now,
+                                }
+                            },
+                        )
+                        await self.db["scope_domains"].delete_many({"program_id": pid})
+                        deactivated_count += 1
+                    continue
+
+                program = snapshot[pid]
+                lifecycle_update: dict[str, Any] = {
+                    "$set": {
+                        "is_active": program["is_active"],
+                        "is_public": program["is_public"],
+                        "eligible_for_recon": program["eligible_for_recon"],
+                        "last_seen_at": now,
+                    }
+                }
+                if program["is_active"]:
+                    lifecycle_update["$unset"] = {"deactivated_at": ""}
+                await self.db["programs"].update_one(
+                    {"program_id": pid},
+                    lifecycle_update,
+                )
+
+        del source_snapshots
+
         ctx["upserted_program_ids"] = upserted_ids
 
         return {
@@ -266,6 +481,8 @@ class ProgramWatcherAgent(BaseAgent):
             "programs_updated": modified_count,
             "upserted_program_ids": upserted_ids,
             "fetch_errors": fetch_errors,
+            "source_status": source_metadata,
+            "programs_deactivated": deactivated_count,
             "summary": (
                 f"Upserted {len(selected)} programs "
                 f"(new={inserted_count}, updated={modified_count})"

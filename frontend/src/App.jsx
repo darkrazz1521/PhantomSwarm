@@ -41,6 +41,7 @@ import {
   ButterflyEmblem,
   formatDurationMs,
 } from "./components/ui";
+import { useSwarmTelemetry } from "./hooks/useSwarmTelemetry";
 
 const NAV_ITEMS = [
   { id: "brain", label: "Neural Brain", mobileLabel: "Brain", icon: BrainCircuit },
@@ -78,9 +79,8 @@ export default function App() {
   // PWA install prompt state
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
 
-  // System health & tick state
+  // System health & telemetry state
   const [health, setHealth] = useState({ status: "checking", db: "unknown", latencyMs: null });
-  const [tickRunning, setTickRunning] = useState(false);
   const [toasts, setToasts] = useState([]);
 
   // Data per view
@@ -298,6 +298,45 @@ export default function App() {
     }
   }, []);
 
+  // Hook real-time SSE + live polling telemetry when authenticated
+  const handleTickComplete = useCallback(
+    async (finishData) => {
+      showToast(
+        "success",
+        `Swarm Tick Complete (${formatDurationMs(finishData?.duration_ms)})`,
+        "All 16 agents finished execution.",
+      );
+      await Promise.all([
+        loadHealth(),
+        loadOverviewAndAgents(),
+        loadAssets(assetsPage),
+        loadFindings(findingsFilter),
+        reportsData ? loadReports() : Promise.resolve(),
+        loadPrograms(),
+      ]);
+    },
+    [
+      assetsPage,
+      findingsFilter,
+      loadAssets,
+      loadFindings,
+      loadHealth,
+      loadOverviewAndAgents,
+      loadPrograms,
+      loadReports,
+      reportsData,
+      showToast,
+    ],
+  );
+
+  const telemetry = useSwarmTelemetry({
+    enabled: Boolean(authToken),
+    onTickComplete: handleTickComplete,
+    onUnauthorized: () => handleLogout("login"),
+  });
+
+  const tickRunning = telemetry.mode === "live";
+
   // Initial authenticated preload
   useEffect(() => {
     if (!authToken) return;
@@ -382,35 +421,18 @@ export default function App() {
   }, []);
 
   const handleRunTick = async () => {
-    if (tickRunning) return;
-    setTickRunning(true);
+    if (telemetry.mode === "live") return;
     try {
-      const summary = await api.triggerTick();
-      const agents = summary?.agents || {};
-      const newAssets = agents.asset_deduplicator?.details?.new_assets_inserted ?? 0;
-      const newCveFindings = agents.tech_cve_matcher?.details?.findings_created ?? 0;
-      const newPostureFindings = agents.security_posture_auditor?.details?.findings_created ?? 0;
-      const newReports = agents.report_formatter?.details?.reports_inserted ?? 0;
-
+      await telemetry.startLiveTick();
       showToast(
         "success",
-        `Swarm Tick Complete (${formatDurationMs(summary?.duration_ms)})`,
-        `+${newAssets} assets · +${newCveFindings + newPostureFindings} findings · +${newReports} reports`,
+        "Swarm Tick Dispatched",
+        "Live SSE telemetry connected across 16 agents.",
       );
-      await Promise.all([
-        loadHealth(),
-        loadOverviewAndAgents(),
-        loadAssets(assetsPage),
-        loadFindings(findingsFilter),
-        reportsData ? loadReports() : Promise.resolve(),
-        loadPrograms(),
-      ]);
     } catch (err) {
       if (!err?.isAuthError) {
         showToast("error", "Swarm Tick Failed", err?.message || "Unexpected error");
       }
-    } finally {
-      setTickRunning(false);
     }
   };
 
@@ -817,8 +839,8 @@ export default function App() {
                 <NeuralBrainView
                   agentsData={agentsData}
                   overview={overview}
+                  telemetry={telemetry}
                   loading={overviewLoading}
-                  tickRunning={tickRunning}
                   togglingAgent={togglingAgent}
                   cinemaMode={cinemaMode}
                   onToggleCinemaMode={() => setCinemaMode((prev) => !prev)}

@@ -3,12 +3,45 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from typing import Any
 
 from app.config import Settings, get_settings
+
+_THINK_TAG_RE = re.compile(r"<think>.*?</think>", flags=re.IGNORECASE | re.DOTALL)
+
+
+def strip_think_blocks(raw_text: str) -> str:
+    """Remove inline reasoning `<think>...</think>` blocks if returned by a model."""
+    return _THINK_TAG_RE.sub("", str(raw_text or "")).strip()
+
+
+def build_groq_chat_payload(
+    *,
+    model: str,
+    messages: list[dict[str, str]],
+    max_tokens: int,
+    json_mode: bool = False,
+) -> dict[str, Any]:
+    """Construct a Groq OpenAI-compatible payload tuned for active reasoning & standard models."""
+    body: dict[str, Any] = {
+        "model": model,
+        "temperature": 0.0,
+        "max_tokens": max_tokens,
+        "messages": messages,
+    }
+    lowered = model.lower()
+    if "gpt-oss" in lowered:
+        # Keep reasoning effort low so output JSON/markdown text is never starved by chain-of-thought
+        body["reasoning_effort"] = "low"
+        if not json_mode:
+            body["reasoning_format"] = "hidden"
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    return body
 
 
 class BaseAgent(ABC):

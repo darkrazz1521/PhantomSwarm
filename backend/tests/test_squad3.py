@@ -271,7 +271,9 @@ async def test_false_positive_killer_deterministic_and_groq_modes() -> None:
     assert llm_res["details"]["mode"] == "groq"
     assert llm_res["details"]["triaged"] == 1
     assert len(groq_calls) == 1
-    assert groq_calls[0]["model"] == "llama-3.1-8b-instant"
+    assert groq_calls[0]["model"] == "openai/gpt-oss-20b"
+    assert groq_calls[0]["reasoning_effort"] == "low"
+    assert groq_calls[0]["max_tokens"] >= 512
 
     app_finding = (await db["findings"].find({"asset_domain": "app.example.com"}).to_list(1))[0]
     assert app_finding["status"] == "triaged"

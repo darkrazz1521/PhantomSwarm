@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -42,12 +43,12 @@ class SubdomainCollectorAgent(BaseAgent):
         domain: str,
     ) -> str:
         url = f"https://api.hackertarget.com/hostsearch/?q={domain}"
-        response = await client.get(
+        response = await self._get_with_retry(
+            client,
             url,
-            timeout=httpx.Timeout(self.settings.HACKERTARGET_TIMEOUT_SECONDS),
-            headers={"User-Agent": DEFAULT_USER_AGENT},
+            self.settings.HACKERTARGET_TIMEOUT_SECONDS,
+            "hackertarget",
         )
-        response.raise_for_status()
         return response.text or ""
 
     async def _query_crt_sh(
@@ -56,24 +57,46 @@ class SubdomainCollectorAgent(BaseAgent):
         domain: str,
     ) -> list[dict[str, Any]]:
         url = f"https://crt.sh/?q=%.{domain}&output=json"
-        response = await client.get(
+        response = await self._get_with_retry(
+            client,
             url,
-            timeout=httpx.Timeout(self.settings.CRT_SH_TIMEOUT_SECONDS),
-            headers={"User-Agent": DEFAULT_USER_AGENT},
+            self.settings.CRT_SH_TIMEOUT_SECONDS,
+            "crt.sh",
         )
-        response.raise_for_status()
         if not response.content:
             return []
         data = response.json()
         if not isinstance(data, list):
             return []
-        return data
+        return data[: self.settings.MAX_CRT_RECORDS_PER_DOMAIN]
+
+    async def _get_with_retry(self, client: httpx.AsyncClient, url: str, timeout_seconds: float, source: str) -> httpx.Response:
+        retries = max(0, self.settings.SUBDOMAIN_SOURCE_MAX_RETRIES)
+        rate_limit = self.settings.HACKERTARGET_RATE_LIMIT_SECONDS if source == "hackertarget" else self.settings.CRT_SH_RATE_LIMIT_SECONDS
+        for attempt in range(retries + 1):
+            if rate_limit > 0:
+                await asyncio.sleep(rate_limit if attempt == 0 else 0)
+            try:
+                response = await client.get(url, timeout=httpx.Timeout(timeout_seconds), headers={"User-Agent": DEFAULT_USER_AGENT})
+                declared = response.headers.get("content-length")
+                if declared and int(declared) > self.settings.SUBDOMAIN_RESPONSE_MAX_BYTES:
+                    raise ValueError(f"{source} response exceeds byte limit")
+                if len(response.content) > self.settings.SUBDOMAIN_RESPONSE_MAX_BYTES:
+                    raise ValueError(f"{source} response exceeds byte limit")
+                response.raise_for_status()
+                return response
+            except (httpx.HTTPError, ValueError):
+                if attempt >= retries:
+                    raise
+                await asyncio.sleep(self.settings.SUBDOMAIN_SOURCE_RETRY_BASE_SECONDS * (2 ** attempt))
+        raise RuntimeError("unreachable")
 
     def _filter_subdomains(
         self,
         raw_candidates: list[str],
         root_domain: str,
         out_of_scope_patterns: list[str],
+        include_apex: bool,
     ) -> list[str]:
         discovered: set[str] = set()
         suffix = f".{root_domain}"
@@ -82,19 +105,22 @@ class SubdomainCollectorAgent(BaseAgent):
             host = normalize_hostname(raw_name)
             if not host:
                 continue
+            if host == root_domain and not include_apex:
+                continue
             if host != root_domain and not host.endswith(suffix):
                 continue
             if matches_out_of_scope(host, out_of_scope_patterns):
                 continue
             discovered.add(host)
 
-        return sorted(discovered)
+        return sorted(discovered)[: self.settings.MAX_SUBDOMAINS_PER_DOMAIN]
 
     def _extract_hackertarget_subdomains(
         self,
         body: str,
         root_domain: str,
         out_of_scope_patterns: list[str],
+        include_apex: bool,
     ) -> list[str]:
         raw_candidates: list[str] = []
 
@@ -121,13 +147,14 @@ class SubdomainCollectorAgent(BaseAgent):
             if subdomain_part:
                 raw_candidates.append(subdomain_part)
 
-        return self._filter_subdomains(raw_candidates, root_domain, out_of_scope_patterns)
+        return self._filter_subdomains(raw_candidates, root_domain, out_of_scope_patterns, include_apex)
 
     def _extract_subdomains(
         self,
         records: list[dict[str, Any]],
         root_domain: str,
         out_of_scope_patterns: list[str],
+        include_apex: bool,
     ) -> list[str]:
         raw_candidates: list[str] = []
 
@@ -142,25 +169,26 @@ class SubdomainCollectorAgent(BaseAgent):
             if isinstance(common_name, str):
                 raw_candidates.append(common_name)
 
-        return self._filter_subdomains(raw_candidates, root_domain, out_of_scope_patterns)
+        return self._filter_subdomains(raw_candidates, root_domain, out_of_scope_patterns, include_apex)
 
     async def _collect_for_domain(
         self,
         client: httpx.AsyncClient,
         root_domain: str,
         out_patterns: list[str],
+        include_apex: bool,
     ) -> tuple[list[str], str | None, str, str | None, bool]:
         """Try HackerTarget first, falling back to crt.sh on failure or 0 results."""
         ht_error: str | None = None
+        ht_subdomains: list[str] = []
         try:
             ht_body = await self._query_hackertarget(client, root_domain)
             ht_subdomains = self._extract_hackertarget_subdomains(
                 ht_body,
                 root_domain,
                 out_patterns,
+                include_apex,
             )
-            if ht_subdomains:
-                return ht_subdomains, "hackertarget", "ok", None, False
         except httpx.TimeoutException as exc:
             ht_error = f"hackertarget timeout after {self.settings.HACKERTARGET_TIMEOUT_SECONDS}s: {exc}"
             self.logger.warning("HackerTarget timeout for '%s': %s", root_domain, exc)
@@ -168,29 +196,42 @@ class SubdomainCollectorAgent(BaseAgent):
             ht_error = f"hackertarget {type(exc).__name__}: {exc}"
             self.logger.warning("HackerTarget query failed for '%s': %s", root_domain, exc)
 
-        # Fallback to crt.sh when HackerTarget returns 0 subdomains or fails.
+        # Query both passive sources and merge coverage; crt.sh is not merely a fallback.
         try:
             records = await self._query_crt_sh(client, root_domain)
-            crt_subdomains = self._extract_subdomains(records, root_domain, out_patterns)
-            return crt_subdomains, "crt.sh", "ok", None, True
+            crt_subdomains = self._extract_subdomains(records, root_domain, out_patterns, include_apex)
+            merged = sorted(set(ht_subdomains) | set(crt_subdomains))[: self.settings.MAX_SUBDOMAINS_PER_DOMAIN]
+            primary = "hackertarget" if ht_subdomains else "crt.sh"
+            return merged, primary, "ok", ht_error, bool(ht_error or not ht_subdomains)
         except httpx.TimeoutException as exc:
             crt_error = f"crt.sh timeout after {self.settings.CRT_SH_TIMEOUT_SECONDS}s: {exc}"
             self.logger.warning("crt.sh timeout for '%s': %s", root_domain, exc)
             combined_error = f"{ht_error} | {crt_error}" if ht_error else crt_error
+            if ht_subdomains:
+                return ht_subdomains, "hackertarget", "ok", combined_error, False
             return [], None, "timeout", combined_error, True
         except Exception as exc:
             crt_error = f"crt.sh {type(exc).__name__}: {exc}"
             self.logger.warning("crt.sh query failed for '%s': %s", root_domain, exc)
             combined_error = f"{ht_error} | {crt_error}" if ht_error else crt_error
+            if ht_subdomains:
+                return ht_subdomains, "hackertarget", "ok", combined_error, False
             return [], None, "error", combined_error, True
 
     async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
         ctx = context if context is not None else {}
         limit = max(1, self.settings.DOMAINS_PER_TICK)
 
+        eligible_program_ids = [
+            row["program_id"]
+            async for row in self.db["programs"].find(
+                {"eligible_for_recon": True}, {"_id": 0, "program_id": 1}
+            )
+            if row.get("program_id")
+        ]
         cursor = (
             self.db["scope_domains"]
-            .find({})
+            .find({"program_id": {"$in": eligible_program_ids}})
             .sort([("last_checked_at", 1), ("updated_at", 1)])
             .limit(limit)
         )
@@ -215,19 +256,17 @@ class SubdomainCollectorAgent(BaseAgent):
             )
 
         discovered_assets: list[dict[str, Any]] = []
-        seen_subdomains: set[str] = set()
+        seen_subdomains: set[tuple[str, str]] = set()
         domain_results: list[dict[str, Any]] = []
         source_counts: dict[str, int] = {"hackertarget": 0, "crt.sh": 0}
 
         try:
             for idx, scope_doc in enumerate(target_docs):
-                if idx > 0 and self.settings.CRT_SH_RATE_LIMIT_SECONDS > 0:
-                    await asyncio.sleep(self.settings.CRT_SH_RATE_LIMIT_SECONDS)
-
                 root_domain = scope_doc["domain"]
                 program_id = scope_doc.get("program_id", "")
                 platform = scope_doc.get("platform", "unknown")
                 out_patterns = scope_doc.get("out_of_scope_patterns") or []
+                include_apex = bool(scope_doc.get("include_apex"))
 
                 checked_at = datetime.now(timezone.utc)
                 (
@@ -236,13 +275,13 @@ class SubdomainCollectorAgent(BaseAgent):
                     status,
                     error_detail,
                     fallback_used,
-                ) = await self._collect_for_domain(client, root_domain, out_patterns)
+                ) = await self._collect_for_domain(client, root_domain, out_patterns, include_apex)
 
                 if source_used in source_counts:
                     source_counts[source_used] += 1
 
                 await self.db["scope_domains"].update_one(
-                    {"domain": root_domain},
+                    {"program_id": program_id, "domain": root_domain},
                     {
                         "$set": {
                             "last_checked_at": checked_at,
@@ -256,9 +295,10 @@ class SubdomainCollectorAgent(BaseAgent):
 
                 asset_source = source_used or "crt.sh"
                 for sub in subdomains:
-                    if sub in seen_subdomains:
+                    scope_key = (program_id, sub)
+                    if scope_key in seen_subdomains:
                         continue
-                    seen_subdomains.add(sub)
+                    seen_subdomains.add(scope_key)
                     discovered_assets.append(
                         {
                             "domain": sub,
@@ -266,6 +306,8 @@ class SubdomainCollectorAgent(BaseAgent):
                             "program_id": program_id,
                             "platform": platform,
                             "source": asset_source,
+                            "sources": [source_used] if source_used else [],
+                            "observed_at": checked_at,
                         }
                     )
 

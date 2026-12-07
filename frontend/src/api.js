@@ -144,6 +144,8 @@ export const api = {
   fetchHealth: () => request("/api/health", { skipAuth: true }),
   fetchOverview: () => request("/api/overview"),
   triggerTick: () => request("/api/tick", { method: "POST" }),
+  startTick: () => request("/api/tick/start", { method: "POST" }),
+  fetchLiveTickState: () => request("/api/tick/live"),
   fetchAgents: () => request("/api/agents"),
   toggleAgent: (agentName, enabled) =>
     request(`/api/agents/${encodeURIComponent(agentName)}`, {
