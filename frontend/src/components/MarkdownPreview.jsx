@@ -22,7 +22,7 @@ function renderInline(text) {
       parts.push(
         <code
           key={`c-${idx++}`}
-          className="px-1.5 py-0.5 rounded bg-slate-900 border border-[#1E293B] text-cyan-300 font-mono text-[12px]"
+          className="px-1.5 py-0.5 rounded bg-[#04060A] border border-white/[0.08] text-cyan-300 font-mono text-[12px]"
         >
           {token.slice(1, -1)}
         </code>,
@@ -58,9 +58,9 @@ export default function MarkdownPreview({ markdown }) {
         i += 1;
       }
       blocks.push(
-        <div key={`code-${i}`} className="my-3 rounded-lg border border-[#1E293B] bg-[#070A0F] overflow-hidden">
+        <div key={`code-${i}`} className="my-3 rounded-xl border border-white/[0.08] bg-[#04060A] overflow-hidden">
           {lang && (
-            <div className="px-3 py-1 border-b border-[#1E293B] text-[10px] font-mono uppercase tracking-wider text-slate-400 bg-slate-900/60">
+            <div className="px-3 py-1 border-b border-white/[0.07] text-[10px] font-mono uppercase tracking-wider text-slate-400 bg-white/[0.02]">
               {lang}
             </div>
           )}
@@ -75,7 +75,7 @@ export default function MarkdownPreview({ markdown }) {
 
     if (line.startsWith("# ")) {
       blocks.push(
-        <h1 key={`h1-${i}`} className="text-lg font-bold text-slate-100 pb-2 border-b border-[#1E293B] mb-3">
+        <h1 key={`h1-${i}`} className="text-lg font-bold text-slate-100 pb-2 border-b border-white/[0.08] mb-3">
           {renderInline(line.slice(2))}
         </h1>,
       );

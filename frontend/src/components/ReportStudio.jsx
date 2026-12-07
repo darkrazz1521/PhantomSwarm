@@ -1,16 +1,62 @@
 import React, { useEffect, useState } from "react";
-import { Check, Code2, Copy, Eye, FileText } from "lucide-react";
+import { motion } from "framer-motion";
+import { Code2, Eye, FileText } from "lucide-react";
 import MarkdownPreview from "./MarkdownPreview";
 import {
+  CopyButton,
   EmptyState,
   ErrorBanner,
-  LoadingState,
   SeverityBadge,
+  SkeletonLoader,
   StatusBadge,
   formatTimestamp,
 } from "./ui";
 
 const REPORT_STATUSES = ["draft", "reviewed", "submitted"];
+
+function CvssThreatGauge({ score }) {
+  const numeric = Math.min(10, Math.max(0, Number(score) || 0));
+  const radius = 16;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (numeric / 10) * circumference;
+
+  let strokeColor = "#06B6D4";
+  if (numeric >= 7.0) strokeColor = "#F43F5E";
+  else if (numeric >= 4.0) strokeColor = "#F59E0B";
+
+  return (
+    <div className="inline-flex items-center gap-2 pr-2">
+      <div className="relative w-10 h-10 flex items-center justify-center">
+        <svg viewBox="0 0 40 40" className="w-10 h-10 -rotate-90">
+          <circle
+            cx="20"
+            cy="20"
+            r={radius}
+            fill="none"
+            stroke="rgba(148, 163, 184, 0.15)"
+            strokeWidth="3"
+          />
+          <motion.circle
+            cx="20"
+            cy="20"
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            initial={{ strokeDashoffset: circumference }}
+            animate={{ strokeDashoffset: offset }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          />
+        </svg>
+        <span className="absolute text-[10px] font-mono font-bold text-slate-100 tabular-nums">
+          {numeric.toFixed(1)}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export default function ReportStudio({
   data,
@@ -23,7 +69,6 @@ export default function ReportStudio({
   const items = data?.items || [];
   const [selectedId, setSelectedId] = useState(null);
   const [viewMode, setViewMode] = useState("preview");
-  const [copiedId, setCopiedId] = useState(null);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -37,24 +82,11 @@ export default function ReportStudio({
   }, [items, selectedId]);
 
   if (loading && !data) {
-    return <LoadingState label="Loading HackerOne / Bugcrowd report drafts..." />;
+    return <SkeletonLoader variant="split-pane" />;
   }
 
-  const selectedReport = items.find((r) => (r.id || r.finding_id) === selectedId) || items[0] || null;
-
-  const handleCopyMarkdown = async () => {
-    if (!selectedReport?.markdown_report) return;
-    try {
-      await navigator.clipboard.writeText(selectedReport.markdown_report);
-      const key = selectedReport.id || selectedReport.finding_id;
-      setCopiedId(key);
-      setTimeout(() => {
-        setCopiedId((curr) => (curr === key ? null : curr));
-      }, 2000);
-    } catch {
-      // Fallback ignored if clipboard permissions restricted
-    }
-  };
+  const selectedReport =
+    items.find((r) => (r.id || r.finding_id) === selectedId) || items[0] || null;
 
   return (
     <div className="space-y-4">
@@ -69,13 +101,13 @@ export default function ReportStudio({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[600px]">
           {/* Left Pane: Report List */}
-          <div className="lg:col-span-4 bg-[#0D131C] border border-[#1E293B] rounded-xl flex flex-col overflow-hidden max-h-[75vh]">
-            <div className="px-4 py-3 border-b border-[#1E293B] flex items-center justify-between">
-              <span className="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">
+          <div className="lg:col-span-4 bg-[#0B1018]/80 backdrop-blur-xl border border-white/[0.07] rounded-xl flex flex-col overflow-hidden max-h-[75vh]">
+            <div className="px-4 py-3 border-b border-white/[0.07] flex items-center justify-between bg-[#04060A]/40">
+              <span className="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold tabular-nums">
                 Drafted Reports ({items.length})
               </span>
             </div>
-            <div className="divide-y divide-[#1E293B] overflow-y-auto flex-1">
+            <div className="divide-y divide-white/[0.05] overflow-y-auto flex-1">
               {items.map((rep) => {
                 const key = rep.id || rep.finding_id;
                 const active = (selectedReport?.id || selectedReport?.finding_id) === key;
@@ -84,12 +116,17 @@ export default function ReportStudio({
                     key={key}
                     type="button"
                     onClick={() => setSelectedId(key)}
-                    className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
-                      active
-                        ? "bg-cyan-500/10 border-l-2 border-l-cyan-400"
-                        : "hover:bg-slate-900/50"
+                    className={`relative w-full text-left p-3.5 transition-colors cursor-pointer ${
+                      active ? "bg-cyan-500/[0.08]" : "hover:bg-white/[0.02]"
                     }`}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId="selectedReportIndicator"
+                        transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                        className="absolute left-0 top-0 bottom-0 w-[3px] bg-gradient-to-b from-cyan-400 to-emerald-400 shadow-[0_0_12px_rgba(6,182,212,0.5)]"
+                      />
+                    )}
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <SeverityBadge severity={rep.severity} cvssScore={rep.cvss_score} />
                       <StatusBadge value={rep.status} />
@@ -106,70 +143,77 @@ export default function ReportStudio({
             </div>
           </div>
 
-          {/* Right Pane: Selected Report Preview / Editor Actions */}
-          <div className="lg:col-span-8 bg-[#0D131C] border border-[#1E293B] rounded-xl flex flex-col overflow-hidden max-h-[75vh]">
+          {/* Right Pane: Editorial Cyber Report Preview */}
+          <div className="lg:col-span-8 bg-[#0B1018]/80 backdrop-blur-xl border border-white/[0.07] rounded-xl flex flex-col overflow-hidden max-h-[75vh] shadow-xl">
             {selectedReport ? (
               <>
-                <div className="px-5 py-3.5 border-b border-[#1E293B] flex flex-wrap items-center justify-between gap-3 bg-[#070A0F]/40">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SeverityBadge
-                      severity={selectedReport.severity}
-                      cvssScore={selectedReport.cvss_score}
-                    />
-                    <span className="text-xs font-mono text-slate-400">
-                      {formatTimestamp(selectedReport.created_at)}
-                    </span>
+                <div className="px-5 py-3 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 bg-[#04060A]/50">
+                  <div className="flex items-center gap-2">
+                    <CvssThreatGauge score={selectedReport.cvss_score} />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <SeverityBadge
+                          severity={selectedReport.severity}
+                          cvssScore={selectedReport.cvss_score}
+                        />
+                        <StatusBadge value={selectedReport.status} />
+                      </div>
+                      <span className="block text-[11px] font-mono text-slate-500 mt-1 tabular-nums">
+                        {formatTimestamp(selectedReport.created_at)}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Preview / Raw Toggle */}
-                    <div className="inline-flex rounded-lg border border-[#1E293B] bg-[#070A0F] p-0.5">
+                    {/* LayoutId Underline Switcher for Preview / Raw */}
+                    <div className="inline-flex items-center gap-1 border-b border-white/[0.07] pb-0.5 mr-1">
                       <button
                         type="button"
                         onClick={() => setViewMode("preview")}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                        className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                           viewMode === "preview"
-                            ? "bg-slate-800 text-cyan-300"
+                            ? "text-cyan-300"
                             : "text-slate-400 hover:text-slate-200"
                         }`}
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        Preview
+                        <span>Preview</span>
+                        {viewMode === "preview" && (
+                          <motion.span
+                            layoutId="reportViewTabUnderline"
+                            transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                            className="absolute bottom-0 left-0 right-0 h-[2px] bg-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.7)]"
+                          />
+                        )}
                       </button>
+
                       <button
                         type="button"
                         onClick={() => setViewMode("raw")}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                        className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                           viewMode === "raw"
-                            ? "bg-slate-800 text-cyan-300"
+                            ? "text-cyan-300"
                             : "text-slate-400 hover:text-slate-200"
                         }`}
                       >
                         <Code2 className="w-3.5 h-3.5" />
-                        Raw Markdown
+                        <span>Raw Markdown</span>
+                        {viewMode === "raw" && (
+                          <motion.span
+                            layoutId="reportViewTabUnderline"
+                            transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                            className="absolute bottom-0 left-0 right-0 h-[2px] bg-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.7)]"
+                          />
+                        )}
                       </button>
                     </div>
 
-                    {/* Copy Button */}
-                    <button
-                      type="button"
-                      onClick={handleCopyMarkdown}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 text-xs font-medium transition-colors cursor-pointer"
-                    >
-                      {copiedId === (selectedReport.id || selectedReport.finding_id) ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          <span className="text-emerald-300">Copied!</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy Markdown</span>
-                        </>
-                      )}
-                    </button>
+                    <CopyButton
+                      text={selectedReport.markdown_report}
+                      label="Copy Markdown"
+                      copiedLabel="Copied!"
+                    />
 
-                    {/* Status Selector */}
                     <select
                       aria-label="Report Status"
                       value={selectedReport.status}
@@ -180,7 +224,7 @@ export default function ReportStudio({
                           e.target.value,
                         )
                       }
-                      className="px-2.5 py-1.5 rounded-lg border border-[#1E293B] bg-[#070A0F] text-xs font-mono uppercase text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-[#04060A] text-xs font-mono uppercase text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
                     >
                       {REPORT_STATUSES.map((st) => (
                         <option key={st} value={st}>
@@ -195,7 +239,7 @@ export default function ReportStudio({
                   {viewMode === "preview" ? (
                     <MarkdownPreview markdown={selectedReport.markdown_report} />
                   ) : (
-                    <pre className="p-4 rounded-xl border border-[#1E293B] bg-[#070A0F] text-xs font-mono text-emerald-300/95 whitespace-pre-wrap leading-relaxed">
+                    <pre className="p-4 rounded-xl border border-white/[0.07] bg-[#04060A] text-xs font-mono text-emerald-300/95 whitespace-pre-wrap leading-relaxed">
                       {selectedReport.markdown_report}
                     </pre>
                   )}
