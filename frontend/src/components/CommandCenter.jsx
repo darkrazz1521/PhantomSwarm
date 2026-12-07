@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  ArrowUpRight,
   ChevronDown,
   ChevronRight,
   Cpu,
   FileText,
+  Flame,
   Globe,
   Layers,
   Radar,
@@ -18,8 +20,9 @@ import {
   CountUpNumber,
   EmptyState,
   ErrorBanner,
+  MirrorGlassCard,
+  SeverityBadge,
   SkeletonLoader,
-  SpotlightCard,
   StatusBadge,
   formatAgentTitle,
   formatDurationMs,
@@ -32,46 +35,47 @@ const SQUAD_META = [
     shortLabel: "Discovery",
     label: "Squad 1: Discovery",
     badge: "SQ1",
-    accent: "text-cyan-300 border-cyan-500/35 bg-cyan-500/10",
-    barColor: "bg-cyan-400",
-    glowClass: "shadow-[0_0_24px_rgba(6,182,212,0.22)] border-cyan-400/50",
+    accent: "text-rose-300 border-rose-400/35 bg-rose-500/12",
+    barColor: "bg-rose-400",
+    glowClass: "shadow-[0_0_24px_rgba(244,63,94,0.22)] border-rose-400/50",
   },
   {
     key: "squad_2",
     shortLabel: "Surface Intel",
     label: "Squad 2: Surface Intel",
     badge: "SQ2",
-    accent: "text-emerald-300 border-emerald-500/35 bg-emerald-500/10",
-    barColor: "bg-emerald-400",
-    glowClass: "shadow-[0_0_24px_rgba(16,185,129,0.22)] border-emerald-400/50",
+    accent: "text-sky-300 border-sky-400/35 bg-sky-400/12",
+    barColor: "bg-sky-400",
+    glowClass: "shadow-[0_0_24px_rgba(56,189,248,0.22)] border-sky-400/50",
   },
   {
     key: "squad_3",
     shortLabel: "Advisory",
     label: "Squad 3: Advisory & Triage",
     badge: "SQ3",
-    accent: "text-amber-300 border-amber-500/35 bg-amber-500/10",
-    barColor: "bg-amber-400",
-    glowClass: "shadow-[0_0_24px_rgba(245,158,11,0.22)] border-amber-400/50",
+    accent: "text-purple-300 border-purple-400/35 bg-purple-500/12",
+    barColor: "bg-purple-400",
+    glowClass: "shadow-[0_0_24px_rgba(192,132,252,0.22)] border-purple-400/50",
   },
   {
     key: "squad_4",
     shortLabel: "Reporting",
     label: "Squad 4: Reporting & Alerts",
     badge: "SQ4",
-    accent: "text-rose-300 border-rose-500/35 bg-rose-500/10",
-    barColor: "bg-rose-400",
-    glowClass: "shadow-[0_0_24px_rgba(244,63,94,0.22)] border-rose-400/50",
+    accent: "text-amber-300 border-amber-400/35 bg-amber-400/12",
+    barColor: "bg-amber-400",
+    glowClass: "shadow-[0_0_24px_rgba(251,191,36,0.22)] border-amber-400/50",
   },
 ];
 
 const SQUAD_BADGE_MAP = Object.fromEntries(SQUAD_META.map((s) => [s.key, s]));
+const HIGH_SIGNAL_DOMAIN_RE = /(?:^|\.)(dev|stage|staging|hml|admin|api)(?:[-.]|$)/i;
 
 const matrixVariants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.04 },
+    transition: { staggerChildren: 0.035 },
   },
 };
 
@@ -92,112 +96,102 @@ function PipelineVisualizer({ squads, tickRunning }) {
       setPulseStage(0);
       return undefined;
     }
-    const id = setInterval(() => {
+    const interval = setInterval(() => {
       setPulseStage((prev) => (prev + 1) % 4);
-    }, 800);
-    return () => clearInterval(id);
+    }, 620);
+    return () => clearInterval(interval);
   }, [tickRunning]);
 
   return (
-    <SpotlightCard className="p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <MirrorGlassCard disableTilt className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2">
-          <Zap className={`w-4 h-4 ${tickRunning ? "text-cyan-300 animate-pulse" : "text-cyan-400"}`} />
-          <h2 className="text-xs font-mono font-semibold uppercase tracking-widest text-slate-200">
-            Sequential 4-Squad OSINT Pipeline
-          </h2>
+          <Zap className={`w-4 h-4 ${tickRunning ? "text-rose-300 animate-pulse" : "text-purple-300"}`} />
+          <span className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200/80 font-semibold">
+            Chrysalis Autonomous Reconnaissance Pipeline
+          </span>
         </div>
-        <span className="text-[11px] font-mono text-slate-400">
-          {tickRunning ? (
-            <span className="text-cyan-300">EXECUTION ACTIVE · STAGE {pulseStage + 1}/4</span>
-          ) : (
-            "STANDBY · SEQUENTIAL PASSIVE TOPOLOGY"
-          )}
+        <span className="text-[11px] font-mono text-rose-200/55">
+          {tickRunning ? "Cascading Signal Telemetry..." : "4 Synchronized Squad Stages"}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-7 items-center gap-2">
-        {SQUAD_META.map((sq, idx) => {
-          const members = squads[sq.key] || [];
-          const activeCount = members.filter((m) => m.enabled).length;
-          const isHighlighted = tickRunning && pulseStage === idx;
+      <div className="grid grid-cols-1 md:grid-cols-7 items-center gap-2.5">
+        {SQUAD_META.map((squad, idx) => {
+          const list = Array.isArray(squads?.[squad.key]) ? squads[squad.key] : [];
+          const activeCount = list.filter((a) => a.enabled).length;
+          const hasErrors = list.some((a) => a.enabled && a.last_status === "error");
+          const stageHighlighted = tickRunning && pulseStage === idx;
 
           return (
-            <React.Fragment key={sq.key}>
+            <React.Fragment key={squad.key}>
               <motion.div
-                animate={
-                  isHighlighted
-                    ? { scale: 1.025, y: -1 }
-                    : { scale: 1, y: 0 }
-                }
-                transition={{ type: "spring", stiffness: 360, damping: 24 }}
-                className={`relative rounded-xl border p-3 bg-[#04060A]/80 transition-all ${
-                  isHighlighted
-                    ? sq.glowClass
-                    : "border-white/[0.07] hover:border-white/[0.14]"
+                animate={{
+                  scale: stageHighlighted ? 1.02 : 1,
+                  y: stageHighlighted ? -2 : 0,
+                }}
+                transition={{ duration: 0.2 }}
+                className={`px-3.5 py-2.5 rounded-xl border bg-[#07040C]/80 transition-all ${
+                  stageHighlighted
+                    ? squad.glowClass
+                    : hasErrors
+                    ? "border-rose-500/40"
+                    : "border-rose-200/12"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span
-                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${sq.accent}`}
-                  >
-                    {sq.badge}
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${squad.accent}`}>
+                    {squad.badge}
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400 tabular-nums">
-                    {activeCount}/{members.length || 4}
+                  <span className="text-[11px] font-mono text-rose-200/65 tabular-nums">
+                    {activeCount}/{list.length || 4}
                   </span>
                 </div>
-                <div className="text-xs font-semibold text-slate-100 truncate">
-                  {sq.shortLabel}
+                <div className="text-xs font-semibold text-rose-50 mt-1.5 truncate">
+                  {squad.shortLabel}
                 </div>
-                <div className="mt-1.5 h-1 rounded-full bg-slate-900 overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{
-                      width: `${members.length ? (activeCount / members.length) * 100 : 100}%`,
-                    }}
-                    transition={{ duration: 0.45, ease: "easeOut" }}
-                    className={`h-full rounded-full ${sq.barColor}`}
-                  />
+                <div className="mt-2 flex items-center gap-1">
+                  {(list.length ? list : Array.from({ length: 4 })).map((agent, i) => {
+                    const enabled = agent ? agent.enabled : true;
+                    const err = agent?.last_status === "error";
+                    return (
+                      <span
+                        key={agent?.name || i}
+                        className={`h-1 flex-1 rounded-full transition-colors ${
+                          !enabled
+                            ? "bg-slate-800"
+                            : err
+                            ? "bg-rose-400"
+                            : squad.barColor
+                        }`}
+                      />
+                    );
+                  })}
                 </div>
               </motion.div>
 
               {idx < SQUAD_META.length - 1 && (
-                <div className="hidden md:flex items-center justify-center px-1">
-                  <svg viewBox="0 0 80 20" className="w-full h-5 overflow-visible">
-                    <motion.line
-                      x1="2"
-                      y1="10"
+                <div className="hidden md:flex items-center justify-center px-0.5">
+                  <svg viewBox="0 0 80 16" className="w-full h-4 overflow-visible">
+                    <line
+                      x1="4"
+                      y1="8"
                       x2="70"
-                      y2="10"
-                      stroke={
-                        tickRunning && pulseStage === idx
-                          ? "#06B6D4"
-                          : "rgba(148, 163, 184, 0.28)"
-                      }
+                      y2="8"
+                      stroke={tickRunning ? "rgba(251, 113, 133, 0.72)" : "rgba(253, 242, 248, 0.16)"}
                       strokeWidth="1.5"
-                      strokeDasharray="5 5"
-                      animate={{ strokeDashoffset: tickRunning ? [0, -20] : [0, -10] }}
-                      transition={{
-                        duration: tickRunning ? 0.6 : 2.8,
-                        repeat: Infinity,
-                        ease: "linear",
-                      }}
+                      strokeDasharray="4 4"
                     />
                     <polygon
-                      points="68,6 77,10 68,14"
-                      fill={
-                        tickRunning && pulseStage === idx
-                          ? "#10B981"
-                          : "rgba(148, 163, 184, 0.45)"
-                      }
+                      points="70,4 78,8 70,12"
+                      fill={tickRunning ? "#FB7185" : "rgba(253, 242, 248, 0.28)"}
                     />
-                    {tickRunning && pulseStage === idx && (
+                    {tickRunning && (
                       <motion.circle
                         r="3"
-                        cy="10"
-                        fill="#06B6D4"
-                        initial={{ cx: 4, opacity: 0.2 }}
+                        cy="8"
+                        fill="#38BDF8"
+                        initial={{ cx: 4, opacity: 0.25 }}
                         animate={{ cx: 70, opacity: [0.3, 1, 0.3] }}
                         transition={{ duration: 0.75, repeat: Infinity, ease: "easeInOut" }}
                       />
@@ -209,18 +203,140 @@ function PipelineVisualizer({ squads, tickRunning }) {
           );
         })}
       </div>
-    </SpotlightCard>
+    </MirrorGlassCard>
+  );
+}
+
+function HotTargetsSpotlight({ assetsData, findingsData, onNavigateTab }) {
+  const hotFindings = useMemo(() => {
+    const items = Array.isArray(findingsData?.items) ? findingsData.items : [];
+    return items
+      .filter((f) => Number(f.cvss_score) >= 7.0 || ["high", "critical"].includes(f.severity))
+      .slice(0, 4);
+  }, [findingsData]);
+
+  const hotDomains = useMemo(() => {
+    const items = Array.isArray(assetsData?.items) ? assetsData.items : [];
+    return items.filter((a) => HIGH_SIGNAL_DOMAIN_RE.test(String(a.domain || ""))).slice(0, 5);
+  }, [assetsData]);
+
+  return (
+    <MirrorGlassCard disableTilt className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-400/30 flex items-center justify-center">
+            <Flame className="w-4 h-4 text-rose-300" />
+          </div>
+          <div>
+            <h2 className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200 font-semibold">
+              Hot Targets Spotlight
+            </h2>
+            <p className="text-[11px] text-rose-100/55">
+              High-CVSS findings (≥7.0) and privileged subdomains (`dev`, `stage`, `hml`, `admin`, `api`)
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigateTab?.("findings")}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#07040C]/80 hover:bg-[#191026] border border-rose-200/15 text-[11px] font-mono text-rose-200 transition-colors cursor-pointer"
+          >
+            Triage Queue <ArrowUpRight className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab?.("assets")}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#07040C]/80 hover:bg-[#191026] border border-rose-200/15 text-[11px] font-mono text-sky-200 transition-colors cursor-pointer"
+          >
+            Inventory <ArrowUpRight className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+
+      {hotFindings.length === 0 && hotDomains.length === 0 ? (
+        <div className="px-4 py-5 rounded-xl bg-[#07040C]/70 border border-rose-200/10 text-xs font-mono text-rose-200/55">
+          No high-severity CVEs or privileged `dev`/`stage`/`admin`/`api` subdomains flagged in loaded telemetry yet.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* High-CVSS Issues Column */}
+          <div className="space-y-2">
+            <span className="block text-[10px] font-mono uppercase tracking-wider text-rose-300/80">
+              High-Impact Findings ({hotFindings.length})
+            </span>
+            {hotFindings.length === 0 ? (
+              <div className="px-3 py-3 rounded-xl bg-[#07040C]/70 border border-rose-200/10 text-xs font-mono text-rose-200/45">
+                No findings ≥ 7.0 CVSS currently queued.
+              </div>
+            ) : (
+              hotFindings.map((f) => (
+                <button
+                  key={f.id || f._id || f.title}
+                  type="button"
+                  onClick={() => onNavigateTab?.("findings")}
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#07040C]/75 hover:bg-rose-500/10 border border-rose-200/12 hover:border-rose-400/35 text-left transition-all cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-rose-50 truncate">{f.title}</p>
+                    <p className="text-[11px] font-mono text-sky-300/90 truncate mt-0.5">
+                      {f.asset_domain}
+                    </p>
+                  </div>
+                  <SeverityBadge severity={f.severity} cvssScore={f.cvss_score} />
+                </button>
+              ))
+            )}
+          </div>
+
+          {/* Privileged Surface Assets Column */}
+          <div className="space-y-2">
+            <span className="block text-[10px] font-mono uppercase tracking-wider text-sky-300/80">
+              Elevated Target Domains ({hotDomains.length})
+            </span>
+            {hotDomains.length === 0 ? (
+              <div className="px-3 py-3 rounded-xl bg-[#07040C]/70 border border-rose-200/10 text-xs font-mono text-rose-200/45">
+                No dev/stage/admin/api subdomains matched in recent batch.
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {hotDomains.map((a) => (
+                  <button
+                    key={a.id || a._id || a.domain}
+                    type="button"
+                    onClick={() => onNavigateTab?.("assets", a.domain)}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#07040C]/80 hover:bg-sky-400/10 border border-rose-200/15 hover:border-sky-400/40 text-xs font-mono text-rose-100 transition-all cursor-pointer"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                    <span className="truncate max-w-[220px]">{a.domain}</span>
+                    {a.http_status && (
+                      <span className="text-[10px] text-sky-300/85 tabular-nums">
+                        {a.http_status}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </MirrorGlassCard>
   );
 }
 
 export default function CommandCenter({
   overview,
   agentsData,
+  assetsData,
+  findingsData,
   loading,
   error,
   togglingAgent,
   tickRunning,
   onToggleAgent,
+  onNavigateTab,
+  onInspectAgent,
   onRetry,
 }) {
   const [expandedLogIds, setExpandedLogIds] = useState({});
@@ -237,7 +353,6 @@ export default function CommandCenter({
   const newAssets = overview?.new_assets ?? 0;
   const triagedCount = overview?.triaged_findings_count ?? 0;
   const rawCount = overview?.raw_findings_count ?? 0;
-  const totalFindings = triagedCount + rawCount;
   const activeAgents = overview?.active_agents_count ?? agentsData?.active_agents ?? 16;
   const totalAgents = overview?.total_agents_count ?? agentsData?.total_agents ?? 16;
 
@@ -247,61 +362,67 @@ export default function CommandCenter({
       value: overview?.programs_count ?? 0,
       sub: "HackerOne / Bugcrowd",
       icon: Layers,
-      accent: "text-cyan-400",
-      cornerGlow: "bg-cyan-500/20",
+      accent: "text-rose-300",
+      cornerGlow: "bg-rose-500/20",
       barPct: Math.min(100, (overview?.programs_count ?? 0) * 5),
-      barClass: "bg-cyan-400",
+      barClass: "bg-rose-400",
     },
     {
       label: "In-Scope Domains",
       value: overview?.in_scope_domains_count ?? 0,
       sub: "Active root watch targets",
       icon: Globe,
-      accent: "text-emerald-400",
-      cornerGlow: "bg-emerald-500/20",
+      accent: "text-sky-300",
+      cornerGlow: "bg-sky-400/20",
       barPct: Math.min(100, (overview?.in_scope_domains_count ?? 0) * 4),
-      barClass: "bg-emerald-400",
+      barClass: "bg-sky-400",
     },
     {
       label: "Total Assets",
       value: totalAssets,
       sub: `${newAssets} newly discovered`,
       icon: Radar,
-      accent: "text-cyan-400",
-      cornerGlow: "bg-cyan-500/20",
+      accent: "text-purple-300",
+      cornerGlow: "bg-purple-500/20",
       barPct: totalAssets > 0 ? Math.max(12, Math.round((newAssets / totalAssets) * 100)) : 0,
-      barClass: "bg-gradient-to-r from-cyan-400 to-emerald-400",
+      barClass: "bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400",
     },
     {
       label: "Triaged Findings",
       value: triagedCount,
       sub: `${rawCount} awaiting triage`,
       icon: ShieldAlert,
-      accent: "text-amber-400",
-      cornerGlow: "bg-amber-500/20",
-      barPct: totalFindings > 0 ? Math.round((triagedCount / totalFindings) * 100) : 0,
+      accent: "text-amber-300",
+      cornerGlow: "bg-amber-400/20",
+      barPct:
+        triagedCount + rawCount > 0
+          ? Math.max(10, Math.round((triagedCount / (triagedCount + rawCount)) * 100))
+          : 0,
       barClass: "bg-amber-400",
     },
     {
       label: "Draft Reports",
       value: overview?.reports_count ?? 0,
-      sub: `${overview?.cves_count ?? 0} CVEs indexed`,
+      sub: `${overview?.cves_count ?? 0} NVD CVEs synced`,
       icon: FileText,
-      accent: "text-rose-400",
-      cornerGlow: "bg-rose-500/20",
-      barPct: Math.min(100, (overview?.reports_count ?? 0) * 10),
-      barClass: "bg-rose-400",
+      accent: "text-pink-300",
+      cornerGlow: "bg-pink-500/20",
+      barPct: Math.min(100, (overview?.reports_count ?? 0) * 12),
+      barClass: "bg-gradient-to-r from-rose-400 to-amber-400",
     },
     {
       label: "Active Agents",
       value: activeAgents,
-      suffix: ` / ${totalAgents}`,
-      sub: "Autonomous swarm readiness",
+      suffix: `/${totalAgents}`,
+      sub:
+        totalAgents - activeAgents > 0
+          ? `${totalAgents - activeAgents} paused`
+          : "All squads operational",
       icon: Cpu,
-      accent: "text-emerald-400",
-      cornerGlow: "bg-emerald-500/20",
-      barPct: totalAgents > 0 ? Math.round((activeAgents / totalAgents) * 100) : 100,
-      barClass: "bg-emerald-400",
+      accent: activeAgents === totalAgents ? "text-emerald-300" : "text-amber-300",
+      cornerGlow: activeAgents === totalAgents ? "bg-emerald-500/20" : "bg-amber-500/20",
+      barPct: totalAgents > 0 ? Math.round((activeAgents / totalAgents) * 100) : 0,
+      barClass: "bg-gradient-to-r from-emerald-400 to-sky-400",
     },
   ];
 
@@ -312,87 +433,96 @@ export default function CommandCenter({
     <div className="space-y-6">
       <ErrorBanner error={error} onRetry={onRetry} />
 
-      {/* Top KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        {kpis.map((kpi, idx) => {
+      {/* 6-Card Animated KPI Strip */}
+      <motion.div
+        variants={matrixVariants}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4"
+      >
+        {kpis.map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <SpotlightCard
-              key={kpi.label}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              whileHover={{ y: -2 }}
-              transition={{ duration: 0.22, delay: idx * 0.03 }}
-              className="p-4"
-            >
-              <span
-                className={`pointer-events-none absolute -top-6 -right-6 w-16 h-16 rounded-full blur-xl opacity-45 ${kpi.cornerGlow}`}
+            <MirrorGlassCard key={kpi.label} variants={cardVariants} className="p-4">
+              <div
+                className={`absolute -top-6 -right-6 w-20 h-20 rounded-full blur-2xl pointer-events-none opacity-65 ${kpi.cornerGlow}`}
               />
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                  {kpi.label}
-                </span>
+
+              <div className="flex items-center justify-between text-rose-200/70 text-[11px] font-medium uppercase tracking-wider mb-2">
+                <span>{kpi.label}</span>
                 <Icon className={`w-4 h-4 ${kpi.accent}`} />
               </div>
-              <div className="text-2xl font-mono font-bold text-slate-100 tracking-tight tabular-nums">
+
+              <div className="text-2xl font-bold font-mono tracking-tight text-rose-50 tabular-nums">
                 <CountUpNumber value={kpi.value} />
                 {kpi.suffix && (
-                  <span className="text-sm font-normal text-slate-500">{kpi.suffix}</span>
+                  <span className="text-sm font-normal text-rose-200/50">{kpi.suffix}</span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1 truncate">{kpi.sub}</p>
-              <div className="mt-3 h-1 rounded-full bg-slate-900/90 overflow-hidden">
+
+              <div className="text-[11px] font-mono text-rose-200/55 mt-1 truncate">
+                {kpi.sub}
+              </div>
+
+              <div className="mt-3 h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${kpi.barPct}%` }}
-                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
                   className={`h-full rounded-full ${kpi.barClass}`}
                 />
               </div>
-            </SpotlightCard>
+            </MirrorGlassCard>
           );
         })}
-      </section>
+      </motion.div>
 
-      {/* Live 4-Squad Pipeline Visualizer */}
+      {/* Hot Targets Spotlight */}
+      <HotTargetsSpotlight
+        assetsData={assetsData}
+        findingsData={findingsData}
+        onNavigateTab={onNavigateTab}
+      />
+
+      {/* Synchronized Swarm Pipeline Visualizer */}
       <PipelineVisualizer squads={squads} tickRunning={tickRunning} />
 
       {/* 16-Agent Swarm Matrix */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-cyan-400" />
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-              16-Agent Swarm Matrix
+            <Activity className="w-4 h-4 text-rose-300" />
+            <h2 className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200/80 font-semibold">
+              16-Agent Swarm Control Matrix
             </h2>
           </div>
-          <span className="text-xs font-mono text-slate-500">
-            Interactive ON/OFF toggles synced to MongoDB swarm_config
+          <span className="text-xs font-mono text-rose-200/55 tabular-nums">
+            {activeAgents}/{totalAgents} operational · click an agent to open in Neural Brain
           </span>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {SQUAD_META.map((squad) => {
-            const members = squads[squad.key] || [];
+            const squadAgents = squads[squad.key] || [];
             return (
-              <SpotlightCard key={squad.key} className="p-4">
-                <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-white/[0.07]">
+              <MirrorGlassCard key={squad.key} disableTilt className="p-4">
+                <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-rose-200/12">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`px-2 py-0.5 rounded border text-[10px] font-mono font-semibold ${squad.accent}`}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono border font-semibold ${squad.accent}`}
                     >
                       {squad.badge}
                     </span>
-                    <h3 className="text-sm font-semibold text-slate-100">{squad.label}</h3>
+                    <h3 className="text-sm font-semibold text-rose-50">{squad.label}</h3>
                   </div>
-                  <span className="text-xs font-mono text-slate-400 tabular-nums">
-                    {members.filter((m) => m.enabled).length}/{members.length} active
+                  <span className="text-xs font-mono text-rose-200/55 tabular-nums">
+                    {squadAgents.filter((a) => a.enabled).length}/{squadAgents.length} ON
                   </span>
                 </div>
 
-                {members.length === 0 ? (
-                  <p className="text-xs font-mono text-slate-500 py-4 text-center">
-                    No agents registered for {squad.label}.
+                {squadAgents.length === 0 ? (
+                  <p className="text-xs font-mono text-rose-200/45 py-4">
+                    No telemetry recorded for {squad.label} yet.
                   </p>
                 ) : (
                   <motion.div
@@ -401,85 +531,80 @@ export default function CommandCenter({
                     animate="visible"
                     className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
                   >
-                    {members.map((agent) => {
-                      const isToggling = togglingAgent === agent.name;
-                      const isHealthy = agent.enabled && agent.last_status === "success";
-                      return (
-                        <motion.div key={agent.name} variants={cardVariants}>
-                          <SpotlightCard
-                            className={`p-3 h-full transition-opacity ${
-                              agent.enabled ? "opacity-100" : "opacity-55"
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0 flex items-start gap-2">
-                                <span className="relative mt-1.5 flex h-2 w-2 shrink-0">
-                                  {isHealthy && (
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-65" />
-                                  )}
-                                  <span
-                                    className={`relative inline-flex rounded-full h-2 w-2 ${
-                                      !agent.enabled
-                                        ? "bg-slate-600"
-                                        : agent.last_status === "error"
-                                          ? "bg-rose-400"
-                                          : isHealthy
-                                            ? "bg-emerald-400"
-                                            : "bg-cyan-400"
-                                    }`}
-                                  />
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="text-xs font-semibold text-slate-100 truncate">
-                                    {formatAgentTitle(agent.name)}
-                                  </div>
-                                  <div className="text-[11px] font-mono text-slate-500 truncate">
-                                    {agent.name}
-                                  </div>
-                                </div>
-                              </div>
+                    {squadAgents.map((agent) => {
+                      const isBusy = togglingAgent === agent.name;
+                      const isEnabled = Boolean(agent.enabled);
+                      const status = agent.last_status || "idle";
 
-                              {/* Spring-physics ON/OFF toggle */}
+                      return (
+                        <motion.div
+                          key={agent.name}
+                          variants={cardVariants}
+                          className={`group rounded-xl border p-3 transition-all duration-200 flex flex-col justify-between ${
+                            isEnabled
+                              ? "border-rose-200/14 bg-[#07040C]/80 hover:border-rose-400/40"
+                              : "border-rose-200/8 bg-[#07040C]/45 opacity-65"
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onInspectAgent?.(agent.name)}
+                                className="min-w-0 text-left cursor-pointer"
+                              >
+                                <div className="text-xs font-semibold text-rose-50 group-hover:text-rose-200 transition-colors truncate">
+                                  {formatAgentTitle(agent.name)}
+                                </div>
+                                <div className="text-[11px] font-mono text-rose-200/45 truncate">
+                                  {agent.name}
+                                </div>
+                              </button>
+
+                              {/* Animated Toggle Switch */}
                               <button
                                 type="button"
                                 role="switch"
-                                aria-checked={agent.enabled}
+                                aria-checked={isEnabled}
                                 aria-label={`Toggle ${agent.name}`}
-                                disabled={isToggling}
-                                onClick={() => onToggleAgent(agent.name, !agent.enabled)}
-                                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-colors cursor-pointer disabled:opacity-50 ${
-                                  agent.enabled
-                                    ? "justify-end bg-emerald-500/25 border-emerald-400/50 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
-                                    : "justify-start bg-slate-900 border-white/[0.1]"
-                                }`}
+                                disabled={isBusy}
+                                onClick={() => onToggleAgent(agent.name, !isEnabled)}
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border transition-all duration-200 focus:outline-none ${
+                                  isEnabled
+                                    ? "bg-rose-500/35 border-rose-400/60 shadow-[0_0_12px_rgba(244,63,94,0.28)]"
+                                    : "bg-slate-800/80 border-white/10"
+                                } ${isBusy ? "opacity-50 cursor-not-allowed" : ""}`}
                               >
-                                <motion.span
-                                  layout
-                                  transition={{ type: "spring", stiffness: 520, damping: 30 }}
-                                  className={`h-3.5 w-3.5 rounded-full ${
-                                    agent.enabled ? "bg-emerald-400" : "bg-slate-500"
+                                <span
+                                  className={`pointer-events-none inline-block h-3.5 w-3.5 rounded-full transition-transform duration-200 mt-[2px] ${
+                                    isEnabled
+                                      ? "translate-x-4 bg-rose-300 shadow-[0_0_8px_rgba(251,113,133,0.9)]"
+                                      : "translate-x-0.5 bg-slate-500"
                                   }`}
                                 />
                               </button>
                             </div>
 
                             <div className="flex items-center justify-between gap-2 mt-2.5">
-                              <StatusBadge value={agent.last_status || "idle"} />
-                              <span className="px-1.5 py-0.5 rounded bg-slate-950/90 border border-white/[0.06] text-[10px] font-mono text-slate-300 tabular-nums">
+                              <StatusBadge value={status} />
+                              <span className="text-[11px] font-mono text-rose-200/60 tabular-nums">
                                 {formatDurationMs(agent.last_duration_ms)}
                               </span>
                             </div>
+                          </div>
 
-                            <p className="text-[11px] text-slate-400 mt-2 line-clamp-2 min-h-[2rem]">
-                              {agent.last_summary || "Awaiting first execution tick."}
-                            </p>
-                          </SpotlightCard>
+                          <p
+                            className="text-[11px] text-rose-100/60 mt-2 line-clamp-2 min-h-[2rem]"
+                            title={agent.last_summary || ""}
+                          >
+                            {agent.last_summary || "Waiting for next scheduled swarm tick."}
+                          </p>
                         </motion.div>
                       );
                     })}
                   </motion.div>
                 )}
-              </SpotlightCard>
+              </MirrorGlassCard>
             );
           })}
         </div>
@@ -489,119 +614,109 @@ export default function CommandCenter({
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-              Live Terminal Activity Feed
+            <Terminal className="w-4 h-4 text-purple-300" />
+            <h2 className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200/80 font-semibold">
+              Live Swarm Execution Feed
             </h2>
           </div>
-          <span className="text-xs font-mono text-slate-500 tabular-nums">
-            {logs.length} telemetry events
+          <span className="text-xs font-mono text-rose-200/55 tabular-nums">
+            Latest {logs.length} telemetry events
           </span>
         </div>
 
         {logs.length === 0 ? (
           <EmptyState
             icon={Terminal}
-            title="No telemetry logs yet"
-            description="Trigger a Swarm Tick from the top bar to watch Squads 1–4 stream live results."
+            title="No agent logs recorded yet"
+            description="Run a Swarm Tick to execute enabled agents and capture live pipeline logs."
           />
         ) : (
-          <div className="bg-[#070B12]/90 backdrop-blur-xl border border-white/[0.07] rounded-xl overflow-hidden shadow-xl">
-            <div className="px-4 py-2 border-b border-white/[0.07] bg-gradient-to-r from-cyan-500/[0.06] via-transparent to-emerald-500/[0.05] flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-slate-400">
-              <span>OPS CONSOLE // SEQUENTIAL EXECUTION STREAM</span>
-              <span className="text-emerald-400">STREAM READY</span>
-            </div>
-
-            <div className="divide-y divide-white/[0.05]">
-              {logs.map((entry, idx) => {
-                const logKey = entry.id || `${entry.agent}-${entry.timestamp}-${idx}`;
-                const expanded = Boolean(expandedLogIds[logKey]);
-                const sq = SQUAD_BADGE_MAP[entry.squad] || {
-                  badge: "SYS",
-                  accent: "text-slate-400 border-white/[0.08] bg-slate-900/50",
-                  barColor: "bg-slate-600",
-                };
-                const detailsText = JSON.stringify(entry.details || {}, null, 2);
+          <MirrorGlassCard disableTilt className="overflow-hidden">
+            <div className="divide-y divide-rose-200/10 max-h-[420px] overflow-y-auto">
+              {logs.map((log, idx) => {
+                const logKey = log._id || `${log.agent_name || log.agent}-${log.created_at}-${idx}`;
+                const isExpanded = Boolean(expandedLogIds[logKey]);
+                const sqMeta = SQUAD_BADGE_MAP[log.squad] || SQUAD_BADGE_MAP.squad_1;
+                const logStatus = log.status || "ok";
 
                 return (
-                  <motion.div
+                  <div
                     key={logKey}
-                    initial={{ opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.16, delay: Math.min(idx * 0.02, 0.25) }}
-                    className="relative hover:bg-white/[0.02] transition-colors"
+                    className={`relative border-l-2 transition-colors hover:bg-rose-500/[0.04] ${
+                      logStatus === "error"
+                        ? "border-l-rose-400"
+                        : sqMeta.key === "squad_2"
+                        ? "border-l-sky-400"
+                        : sqMeta.key === "squad_3"
+                        ? "border-l-purple-400"
+                        : sqMeta.key === "squad_4"
+                        ? "border-l-amber-400"
+                        : "border-l-rose-400"
+                    }`}
                   >
-                    <span
-                      className={`absolute left-0 top-0 bottom-0 w-[3px] ${sq.barColor} opacity-75`}
-                    />
-
                     <button
                       type="button"
                       onClick={() => toggleLogExpand(logKey)}
-                      className="w-full text-left pl-4 pr-4 py-2.5 flex flex-wrap items-center gap-2.5 cursor-pointer"
+                      className="w-full text-left px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs cursor-pointer"
                     >
-                      {expanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      )}
-                      <span className="text-[11px] font-mono text-slate-500 w-36 shrink-0 tabular-nums">
-                        {formatTimestamp(entry.timestamp)}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${sq.accent}`}
-                      >
-                        {sq.badge}
-                      </span>
-                      <span className="text-xs font-mono font-medium text-cyan-300 w-44 truncate shrink-0">
-                        {entry.agent}
-                      </span>
-                      <StatusBadge value={entry.status} className="shrink-0" />
-                      <span className="text-xs text-slate-300 flex-1 min-w-[180px] truncate">
-                        {entry.summary || "—"}
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
-                        {formatDurationMs(entry.duration_ms)}
-                      </span>
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        {isExpanded ? (
+                          <ChevronDown className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-3.5 h-3.5 text-rose-200/45 shrink-0" />
+                        )}
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono border shrink-0 ${sqMeta.accent}`}
+                        >
+                          {sqMeta.badge}
+                        </span>
+                        <span className="font-mono font-semibold text-rose-50 shrink-0">
+                          {log.agent_name || log.agent}
+                        </span>
+                        <StatusBadge value={logStatus} />
+                        <span className="text-rose-100/65 truncate">{log.summary}</span>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-[11px] font-mono text-rose-200/50 shrink-0 pl-6 sm:pl-0 tabular-nums">
+                        <span>{formatDurationMs(log.duration_ms)}</span>
+                        <span>{formatTimestamp(log.created_at)}</span>
+                      </div>
                     </button>
 
                     <AnimatePresence initial={false}>
-                      {expanded && (
+                      {isExpanded && (
                         <motion.div
                           initial={{ height: 0, opacity: 0 }}
                           animate={{ height: "auto", opacity: 1 }}
                           exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          transition={{ duration: 0.2, ease: "easeOut" }}
                           className="overflow-hidden"
                         >
-                          <div className="px-5 pb-3.5 pt-1 bg-[#04060A]/80 border-t border-white/[0.05]">
-                            {entry.error && (
-                              <div className="mb-2 px-3 py-2 rounded-lg border border-rose-500/35 bg-rose-500/10 text-xs font-mono text-rose-300">
-                                {entry.error}
-                              </div>
-                            )}
-                            <div className="relative">
-                              <div className="absolute right-2.5 top-2.5 z-10">
+                          <div className="px-4 pb-3 pl-10">
+                            <div className="rounded-xl border border-rose-200/12 bg-[#07040C]/90 overflow-hidden">
+                              <div className="px-3 py-1.5 border-b border-rose-200/10 flex items-center justify-between">
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/55">
+                                  Raw Execution Details JSON
+                                </span>
                                 <CopyButton
-                                  text={detailsText}
-                                  label="Copy JSON"
-                                  copiedLabel="Copied"
                                   compact
+                                  text={JSON.stringify(log.details ?? log, null, 2)}
+                                  label="Copy JSON"
                                 />
                               </div>
-                              <pre className="p-3 pr-16 rounded-lg border border-white/[0.07] bg-[#04060A] text-[11px] font-mono text-emerald-300/90 overflow-x-auto leading-relaxed">
-                                {detailsText}
+                              <pre className="p-3 text-[11px] font-mono text-rose-200/90 overflow-x-auto leading-relaxed">
+                                {JSON.stringify(log.details ?? log, null, 2)}
                               </pre>
                             </div>
                           </div>
                         </motion.div>
                       )}
                     </AnimatePresence>
-                  </motion.div>
+                  </div>
                 );
               })}
             </div>
-          </div>
+          </MirrorGlassCard>
         )}
       </section>
     </div>

@@ -1,255 +1,236 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { AlertTriangle, Eye, EyeOff, Loader2, Lock, ShieldCheck, User } from "lucide-react";
-import { API_BASE_URL, api, setAuthToken } from "../api";
-import { AtmosphericBackdrop, SpotlightCard } from "./ui";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Lock,
+  ShieldCheck,
+  User,
+} from "lucide-react";
+import { api, setAuthToken } from "../api";
+import { AtmosphericBackdrop, ButterflyEmblem, MirrorGlassCard } from "./ui";
 
-const formVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.07, delayChildren: 0.1 },
-  },
-};
-
-const fieldVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { type: "spring", stiffness: 360, damping: 28 },
-  },
-};
-
-export default function LoginPage({ onLoginSuccess, notice = "" }) {
-  const [username, setUsername] = useState("admin");
+export default function LoginPage({ onLoginSuccess, onBackHome }) {
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(notice || "");
+  const [error, setError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (submitting) return;
+    const cleanUser = username.trim();
+    if (!cleanUser || !password) {
+      setError("Enter both operator username and password.");
+      return;
+    }
 
-    setError("");
     setSubmitting(true);
+    setError("");
     try {
-      const res = await api.login(username.trim(), password);
-      setAuthToken(res.access_token, res.username || username.trim());
-      onLoginSuccess(res);
+      const result = await api.login(cleanUser, password);
+      setAuthToken(result.access_token, result.username || cleanUser);
+      onLoginSuccess(result.access_token, result.username || cleanUser);
     } catch (err) {
-      setError(err?.message || "Authentication failed");
+      setError(err?.message || "Authentication failed. Check your credentials.");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#04060A] text-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
+    <div className="min-h-screen relative flex flex-col items-center justify-center p-4 overflow-hidden text-[#FDF2F8]">
       <AtmosphericBackdrop />
 
-      {/* Rotating Concentric Tactical Radar SVG Backdrop */}
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center z-0 overflow-hidden">
+      {/* Back to Home Floating Link */}
+      {onBackHome && (
+        <div className="relative z-20 w-full max-w-md mb-4 flex justify-start">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#120B1C]/75 hover:bg-[#191026] border border-rose-200/15 text-xs font-medium text-rose-100/85 hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-rose-300" />
+            Back to Home
+          </button>
+        </div>
+      )}
+
+      {/* Concentric Iridescent Orbital Rings behind auth card */}
+      <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-0">
         <motion.svg
           viewBox="0 0 600 600"
-          className="w-[680px] h-[680px] opacity-30"
+          className="w-[740px] h-[740px] max-w-[130vw] max-h-[130vw] opacity-35"
           animate={{ rotate: 360 }}
           transition={{ duration: 75, repeat: Infinity, ease: "linear" }}
         >
+          <defs>
+            <linearGradient id="roseRadarSweep" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="rgba(244, 63, 94, 0.55)" />
+              <stop offset="50%" stopColor="rgba(192, 132, 252, 0.35)" />
+              <stop offset="100%" stopColor="rgba(56, 189, 248, 0.1)" />
+            </linearGradient>
+          </defs>
           <circle
             cx="300"
             cy="300"
-            r="140"
+            r="265"
             fill="none"
-            stroke="rgba(6, 182, 212, 0.25)"
+            stroke="rgba(244,114,182,0.14)"
             strokeWidth="1"
             strokeDasharray="6 10"
           />
-          <circle
-            cx="300"
-            cy="300"
-            r="220"
-            fill="none"
-            stroke="rgba(16, 185, 129, 0.18)"
-            strokeWidth="1"
-            strokeDasharray="2 14"
-          />
-          <circle
-            cx="300"
-            cy="300"
-            r="290"
-            fill="none"
-            stroke="rgba(148, 163, 184, 0.12)"
-            strokeWidth="1"
-          />
-          <line x1="300" y1="10" x2="300" y2="590" stroke="rgba(6, 182, 212, 0.08)" strokeWidth="1" />
-          <line x1="10" y1="300" x2="590" y2="300" stroke="rgba(6, 182, 212, 0.08)" strokeWidth="1" />
-        </motion.svg>
-
-        <motion.svg
-          viewBox="0 0 400 400"
-          className="absolute w-[420px] h-[420px] opacity-25"
-          animate={{ rotate: -360 }}
-          transition={{ duration: 48, repeat: Infinity, ease: "linear" }}
-        >
+          <circle cx="300" cy="300" r="195" fill="none" stroke="rgba(192,132,252,0.15)" strokeWidth="1" />
           <path
-            d="M 200 20 A 180 180 0 0 1 380 200"
-            fill="none"
-            stroke="rgba(6, 182, 212, 0.55)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 200 380 A 180 180 0 0 1 20 200"
-            fill="none"
-            stroke="rgba(16, 185, 129, 0.4)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
+            d="M300 300 L565 300 A265 265 0 0 0 432 70 Z"
+            fill="url(#roseRadarSweep)"
+            opacity="0.2"
           />
         </motion.svg>
       </div>
 
+      {/* Frosted Mirror Glass Auth Card */}
       <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -12, scale: 0.98 }}
-        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-md"
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-md relative z-10"
       >
-        <SpotlightCard className="shadow-[0_24px_80px_rgba(0,0,0,0.7)] rounded-2xl">
-          <div className="px-6 py-5 border-b border-white/[0.07] flex items-center gap-3.5 bg-slate-950/40">
-            {/* Animated Pulsing Emblem */}
-            <div className="relative w-11 h-11 flex items-center justify-center shrink-0">
+        <MirrorGlassCard disableTilt className="p-7 sm:p-8 shadow-[0_24px_80px_rgba(7,4,12,0.85)]">
+          {/* Glowing PhantomSwarm Butterfly Emblem */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.08, duration: 0.25 }}
+            className="flex flex-col items-center text-center mb-7"
+          >
+            <div className="relative w-16 h-16 mb-3 flex items-center justify-center">
               <motion.span
-                className="absolute inset-0 rounded-xl border border-cyan-400/50"
-                animate={{ scale: [1, 1.18, 1], opacity: [0.6, 0.15, 0.6] }}
-                transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+                animate={{ scale: [1, 1.15, 1], opacity: [0.35, 0.65, 0.35] }}
+                transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+                className="absolute inset-0 rounded-2xl border border-rose-400/45 bg-rose-500/10"
               />
-              <div className="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.22)]">
-                <ShieldCheck className="w-6 h-6" />
+              <div className="w-13 h-13 rounded-2xl bg-[#07040C]/85 border border-rose-200/20 flex items-center justify-center shadow-[0_0_26px_rgba(244,63,94,0.28)]">
+                <ButterflyEmblem className="w-8 h-8" />
               </div>
             </div>
+            <h1 className="font-display text-xl font-bold tracking-tight bg-gradient-to-r from-rose-200 via-purple-200 to-sky-200 bg-clip-text text-transparent">
+              PhantomSwarm
+            </h1>
+            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-rose-200/60 mt-1">
+              Chrysalis Operator Access
+            </p>
+          </motion.div>
 
-            <div>
-              <h1 className="text-base font-bold tracking-tight text-slate-100">
-                PhantomSwarm
-              </h1>
-              <p className="text-[11px] font-mono uppercase tracking-widest text-cyan-400">
-                Mission Control · Tactical Auth
-              </p>
-            </div>
-          </div>
-
-          <motion.form
-            onSubmit={handleSubmit}
-            variants={formVariants}
-            initial="hidden"
-            animate="visible"
-            className="p-6 space-y-5"
-          >
-            {error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                role="alert"
-                className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border border-rose-500/35 bg-rose-500/10 text-xs text-rose-200"
-              >
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <span className="font-mono break-words">{error}</span>
-              </motion.div>
-            )}
-
-            <motion.div variants={fieldVariants} className="space-y-1.5">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.14, duration: 0.24 }}
+            >
               <label
                 htmlFor="login-username"
-                className="block text-[11px] font-mono uppercase tracking-wider text-slate-400"
+                className="block text-[11px] font-mono uppercase tracking-wider text-rose-200/70 mb-1.5"
               >
-                Operator Username
+                Username
               </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative group">
+                <User className="w-4 h-4 text-rose-200/50 group-focus-within:text-rose-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="login-username"
                   type="text"
-                  required
                   autoComplete="username"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (error) setError("");
+                  }}
                   placeholder="admin"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#04060A]/90 border border-white/[0.08] text-sm font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-500/20 transition-all"
+                  disabled={submitting}
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
                 />
               </div>
             </motion.div>
 
-            <motion.div variants={fieldVariants} className="space-y-1.5">
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2, duration: 0.24 }}
+            >
               <label
                 htmlFor="login-password"
-                className="block text-[11px] font-mono uppercase tracking-wider text-slate-400"
+                className="block text-[11px] font-mono uppercase tracking-wider text-rose-200/70 mb-1.5"
               >
-                Passphrase
+                Password
               </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative group">
+                <Lock className="w-4 h-4 text-rose-200/50 group-focus-within:text-rose-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="login-password"
                   type={showPassword ? "text" : "password"}
-                  required
                   autoComplete="current-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter operator password"
-                  className="w-full pl-9 pr-10 py-2.5 rounded-lg bg-[#04060A]/90 border border-white/[0.08] text-sm font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-500/20 transition-all"
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError("");
+                  }}
+                  placeholder="••••••••••••"
+                  disabled={submitting}
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
                   aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-rose-200/55 hover:text-rose-100 transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </motion.div>
 
-            <motion.div variants={fieldVariants}>
-              <motion.button
-                type="submit"
-                disabled={submitting}
-                whileTap={{ scale: 0.985 }}
-                className="relative overflow-hidden w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-gradient-to-r from-cyan-500/25 via-cyan-400/20 to-emerald-500/25 hover:from-cyan-500/35 hover:to-emerald-500/35 border border-cyan-400/45 text-cyan-100 text-sm font-semibold tracking-wide shadow-[0_0_24px_rgba(6,182,212,0.18)] transition-all disabled:opacity-75 cursor-pointer"
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border border-rose-400/45 bg-rose-500/14 text-xs text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.18)]"
               >
-                {submitting && (
-                  <motion.span
-                    className="absolute inset-0 bg-gradient-to-r from-transparent via-cyan-300/20 to-transparent"
-                    animate={{ x: ["-100%", "100%"] }}
-                    transition={{ duration: 1.1, repeat: Infinity, ease: "linear" }}
-                  />
-                )}
-                <span className="relative z-10 inline-flex items-center gap-2">
-                  {submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />
-                      <span className="font-mono text-xs">
-                        Establishing Encrypted Link...
-                      </span>
-                    </>
-                  ) : (
-                    <span>Sign In to Mission Control</span>
-                  )}
-                </span>
-              </motion.button>
-            </motion.div>
+                <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </motion.div>
+            )}
 
-            <motion.div
-              variants={fieldVariants}
-              className="pt-3 border-t border-white/[0.07] flex items-center justify-between text-[11px] font-mono text-slate-500"
+            <motion.button
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.25, duration: 0.24 }}
+              type="submit"
+              disabled={submitting}
+              className="group relative overflow-hidden w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-purple-500 hover:brightness-110 disabled:opacity-80 text-white text-sm font-semibold shadow-[0_0_30px_rgba(244,63,94,0.34)] transition-all cursor-pointer disabled:cursor-not-allowed mt-2"
             >
-              <span>ENDPOINT</span>
-              <span className="text-cyan-400/80 truncate max-w-[235px]">{API_BASE_URL}</span>
-            </motion.div>
-          </motion.form>
-        </SpotlightCard>
+              {submitting && (
+                <motion.div
+                  initial={{ x: "-100%" }}
+                  animate={{ x: "100%" }}
+                  transition={{ duration: 1.05, repeat: Infinity, ease: "linear" }}
+                  className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none"
+                />
+              )}
+              <ShieldCheck className={`w-4 h-4 ${submitting ? "animate-pulse" : ""}`} />
+              <span>
+                {submitting
+                  ? "Authenticating · Establishing Encrypted Link..."
+                  : "Sign In to Mission Control"}
+              </span>
+            </motion.button>
+          </form>
+
+          <p className="mt-6 pt-4 border-t border-rose-200/10 text-center text-[11px] font-mono text-rose-200/50">
+            Session protected via HMAC-SHA256 Bearer token
+          </p>
+        </MirrorGlassCard>
       </motion.div>
     </div>
   );

@@ -14,7 +14,7 @@ function renderInline(text) {
     const token = match[0];
     if (token.startsWith("**") && token.endsWith("**")) {
       parts.push(
-        <strong key={`b-${idx++}`} className="font-semibold text-slate-100">
+        <strong key={`b-${idx++}`} className="font-semibold text-rose-50">
           {token.slice(2, -2)}
         </strong>,
       );
@@ -22,7 +22,7 @@ function renderInline(text) {
       parts.push(
         <code
           key={`c-${idx++}`}
-          className="px-1.5 py-0.5 rounded bg-[#04060A] border border-white/[0.08] text-cyan-300 font-mono text-[12px]"
+          className="px-1.5 py-0.5 rounded bg-[#07040C] border border-rose-200/15 text-sky-300 font-mono text-[12px] break-all"
         >
           {token.slice(1, -1)}
         </code>,
@@ -39,7 +39,7 @@ function renderInline(text) {
 
 export default function MarkdownPreview({ markdown }) {
   if (!markdown) {
-    return <p className="text-sm text-slate-500 italic">No Markdown content available.</p>;
+    return <p className="text-sm text-rose-200/50 italic">No Markdown content available.</p>;
   }
 
   const lines = String(markdown).split("\n");
@@ -58,13 +58,16 @@ export default function MarkdownPreview({ markdown }) {
         i += 1;
       }
       blocks.push(
-        <div key={`code-${i}`} className="my-3 rounded-xl border border-white/[0.08] bg-[#04060A] overflow-hidden">
+        <div
+          key={`code-${i}`}
+          className="my-3 rounded-xl border border-rose-200/15 bg-[#07040C]/90 overflow-hidden max-w-full"
+        >
           {lang && (
-            <div className="px-3 py-1 border-b border-white/[0.07] text-[10px] font-mono uppercase tracking-wider text-slate-400 bg-white/[0.02]">
+            <div className="px-3 py-1 border-b border-rose-200/12 text-[10px] font-mono uppercase tracking-wider text-rose-200/65 bg-white/[0.02]">
               {lang}
             </div>
           )}
-          <pre className="p-3 overflow-x-auto text-xs font-mono text-emerald-300 leading-relaxed">
+          <pre className="p-3.5 overflow-x-auto max-w-full text-xs font-mono text-rose-200/95 whitespace-pre-wrap break-words leading-relaxed">
             <code>{codeLines.join("\n")}</code>
           </pre>
         </div>,
@@ -75,7 +78,10 @@ export default function MarkdownPreview({ markdown }) {
 
     if (line.startsWith("# ")) {
       blocks.push(
-        <h1 key={`h1-${i}`} className="text-lg font-bold text-slate-100 pb-2 border-b border-white/[0.08] mb-3">
+        <h1
+          key={`h1-${i}`}
+          className="font-display text-lg font-bold text-rose-50 pb-2 border-b border-rose-200/15 mb-3"
+        >
           {renderInline(line.slice(2))}
         </h1>,
       );
@@ -85,7 +91,10 @@ export default function MarkdownPreview({ markdown }) {
 
     if (line.startsWith("## ")) {
       blocks.push(
-        <h2 key={`h2-${i}`} className="text-sm font-semibold uppercase tracking-wider text-cyan-400 mt-5 mb-2">
+        <h2
+          key={`h2-${i}`}
+          className="text-sm font-semibold uppercase tracking-wider text-rose-300 mt-5 mb-2"
+        >
           {renderInline(line.slice(3))}
         </h2>,
       );
@@ -95,7 +104,7 @@ export default function MarkdownPreview({ markdown }) {
 
     if (line.startsWith("### ")) {
       blocks.push(
-        <h3 key={`h3-${i}`} className="text-sm font-semibold text-slate-200 mt-4 mb-1.5">
+        <h3 key={`h3-${i}`} className="text-sm font-semibold text-purple-200 mt-4 mb-1.5">
           {renderInline(line.slice(4))}
         </h3>,
       );
@@ -111,24 +120,24 @@ export default function MarkdownPreview({ markdown }) {
         if (checkboxMatch) {
           const checked = checkboxMatch[1].toLowerCase() === "x";
           listItems.push(
-            <li key={`li-${i}`} className="flex items-start gap-2 text-sm text-slate-300 leading-relaxed">
+            <li key={`li-${i}`} className="flex items-start gap-2 text-sm text-rose-100/80 leading-relaxed">
               <span
                 className={`mt-1 w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 text-[10px] font-mono ${
                   checked
-                    ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                    : "border-slate-600 bg-slate-900"
+                    ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-300"
+                    : "border-rose-200/25 bg-[#07040C]"
                 }`}
               >
                 {checked ? "x" : ""}
               </span>
-              <span>{renderInline(checkboxMatch[2])}</span>
+              <span className="min-w-0 break-words">{renderInline(checkboxMatch[2])}</span>
             </li>,
           );
         } else {
           listItems.push(
-            <li key={`li-${i}`} className="text-sm text-slate-300 leading-relaxed flex items-start gap-2">
-              <span className="text-cyan-500 mt-1.5 w-1.5 h-1.5 rounded-full bg-cyan-500/70 shrink-0" />
-              <span>{renderInline(rawItem)}</span>
+            <li key={`li-${i}`} className="text-sm text-rose-100/80 leading-relaxed flex items-start gap-2">
+              <span className="mt-2 w-1.5 h-1.5 rounded-full bg-rose-400/80 shrink-0" />
+              <span className="min-w-0 break-words">{renderInline(rawItem)}</span>
             </li>,
           );
         }
@@ -147,9 +156,9 @@ export default function MarkdownPreview({ markdown }) {
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
         const match = lines[i].match(/^\s*(\d+)\.\s+(.*)$/);
         orderedItems.push(
-          <li key={`oli-${i}`} className="text-sm text-slate-300 leading-relaxed flex items-start gap-2">
-            <span className="font-mono text-xs text-cyan-400 mt-0.5 shrink-0">{match[1]}.</span>
-            <span>{renderInline(match[2])}</span>
+          <li key={`oli-${i}`} className="text-sm text-rose-100/80 leading-relaxed flex items-start gap-2">
+            <span className="font-mono text-xs text-purple-300 mt-0.5 shrink-0">{match[1]}.</span>
+            <span className="min-w-0 break-words">{renderInline(match[2])}</span>
           </li>,
         );
         i += 1;
@@ -168,12 +177,12 @@ export default function MarkdownPreview({ markdown }) {
     }
 
     blocks.push(
-      <p key={`p-${i}`} className="text-sm text-slate-300 leading-relaxed my-2">
+      <p key={`p-${i}`} className="text-sm text-rose-100/80 leading-relaxed my-2 break-words">
         {renderInline(line)}
       </p>,
     );
     i += 1;
   }
 
-  return <div className="space-y-1">{blocks}</div>;
+  return <div className="space-y-1 min-w-0">{blocks}</div>;
 }

@@ -20,9 +20,9 @@ function CvssThreatGauge({ score }) {
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (numeric / 10) * circumference;
 
-  let strokeColor = "#06B6D4";
-  if (numeric >= 7.0) strokeColor = "#F43F5E";
-  else if (numeric >= 4.0) strokeColor = "#F59E0B";
+  let strokeColor = "#38BDF8";
+  if (numeric >= 7.0) strokeColor = "#FB7185";
+  else if (numeric >= 4.0) strokeColor = "#C084FC";
 
   return (
     <div className="inline-flex items-center gap-2 pr-2">
@@ -33,7 +33,7 @@ function CvssThreatGauge({ score }) {
             cy="20"
             r={radius}
             fill="none"
-            stroke="rgba(148, 163, 184, 0.15)"
+            stroke="rgba(251, 113, 133, 0.14)"
             strokeWidth="3"
           />
           <motion.circle
@@ -50,7 +50,7 @@ function CvssThreatGauge({ score }) {
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           />
         </svg>
-        <span className="absolute text-[10px] font-mono font-bold text-slate-100 tabular-nums">
+        <span className="absolute text-[10px] font-mono font-bold text-rose-50 tabular-nums">
           {numeric.toFixed(1)}
         </span>
       </div>
@@ -99,15 +99,15 @@ export default function ReportStudio({
           description="Squad 4 formats scored and remediated triaged findings into submission-ready Markdown drafts here."
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[600px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-11rem)] lg:min-h-[560px]">
           {/* Left Pane: Report List */}
-          <div className="lg:col-span-4 bg-[#0B1018]/80 backdrop-blur-xl border border-white/[0.07] rounded-xl flex flex-col overflow-hidden max-h-[75vh]">
-            <div className="px-4 py-3 border-b border-white/[0.07] flex items-center justify-between bg-[#04060A]/40">
-              <span className="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold tabular-nums">
+          <div className="lg:col-span-4 h-[360px] lg:h-full min-h-0 bg-[#120B1C]/75 backdrop-blur-2xl border border-rose-200/15 rounded-2xl flex flex-col overflow-hidden shadow-[0_14px_45px_rgba(7,4,12,0.6)]">
+            <div className="px-4 py-3 border-b border-rose-200/12 flex items-center justify-between bg-[#07040C]/55 shrink-0">
+              <span className="text-xs font-mono uppercase tracking-wider text-rose-200/80 font-semibold tabular-nums">
                 Drafted Reports ({items.length})
               </span>
             </div>
-            <div className="divide-y divide-white/[0.05] overflow-y-auto flex-1">
+            <div className="divide-y divide-rose-200/10 overflow-y-auto flex-1 min-h-0">
               {items.map((rep) => {
                 const key = rep.id || rep.finding_id;
                 const active = (selectedReport?.id || selectedReport?.finding_id) === key;
@@ -117,24 +117,24 @@ export default function ReportStudio({
                     type="button"
                     onClick={() => setSelectedId(key)}
                     className={`relative w-full text-left p-3.5 transition-colors cursor-pointer ${
-                      active ? "bg-cyan-500/[0.08]" : "hover:bg-white/[0.02]"
+                      active ? "bg-rose-500/[0.11]" : "hover:bg-white/[0.03]"
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="selectedReportIndicator"
                         transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                        className="absolute left-0 top-0 bottom-0 w-[3px] bg-gradient-to-b from-cyan-400 to-emerald-400 shadow-[0_0_12px_rgba(6,182,212,0.5)]"
+                        className="absolute left-0 top-0 bottom-0 w-[3px] bg-gradient-to-b from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_12px_rgba(244,63,94,0.55)]"
                       />
                     )}
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <SeverityBadge severity={rep.severity} cvssScore={rep.cvss_score} />
                       <StatusBadge value={rep.status} />
                     </div>
-                    <div className="text-xs font-semibold text-slate-100 line-clamp-2">
+                    <div className="text-xs font-semibold text-rose-50 line-clamp-2">
                       {rep.title}
                     </div>
-                    <div className="text-[11px] font-mono text-cyan-400/90 mt-1 truncate">
+                    <div className="text-[11px] font-mono text-sky-300/90 mt-1 truncate">
                       {rep.asset_domain}
                     </div>
                   </button>
@@ -143,37 +143,36 @@ export default function ReportStudio({
             </div>
           </div>
 
-          {/* Right Pane: Editorial Cyber Report Preview */}
-          <div className="lg:col-span-8 bg-[#0B1018]/80 backdrop-blur-xl border border-white/[0.07] rounded-xl flex flex-col overflow-hidden max-h-[75vh] shadow-xl">
+          {/* Right Pane: Unclipped Editorial Report Preview & Raw Source */}
+          <div className="lg:col-span-8 lg:h-full min-h-[500px] lg:min-h-0 bg-[#120B1C]/75 backdrop-blur-2xl border border-rose-200/15 rounded-2xl flex flex-col overflow-hidden shadow-[0_18px_60px_rgba(7,4,12,0.72)]">
             {selectedReport ? (
               <>
-                <div className="px-5 py-3 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 bg-[#04060A]/50">
-                  <div className="flex items-center gap-2">
+                <div className="px-5 py-3 border-b border-rose-200/12 flex flex-wrap items-center justify-between gap-3 bg-[#07040C]/55 shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <CvssThreatGauge score={selectedReport.cvss_score} />
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <SeverityBadge
                           severity={selectedReport.severity}
                           cvssScore={selectedReport.cvss_score}
                         />
                         <StatusBadge value={selectedReport.status} />
                       </div>
-                      <span className="block text-[11px] font-mono text-slate-500 mt-1 tabular-nums">
+                      <span className="block text-[11px] font-mono text-rose-200/55 mt-1 tabular-nums">
                         {formatTimestamp(selectedReport.created_at)}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* LayoutId Underline Switcher for Preview / Raw */}
-                    <div className="inline-flex items-center gap-1 border-b border-white/[0.07] pb-0.5 mr-1">
+                    <div className="inline-flex items-center gap-1 border-b border-rose-200/12 pb-0.5 mr-1">
                       <button
                         type="button"
                         onClick={() => setViewMode("preview")}
                         className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                           viewMode === "preview"
-                            ? "text-cyan-300"
-                            : "text-slate-400 hover:text-slate-200"
+                            ? "text-rose-200"
+                            : "text-rose-200/55 hover:text-rose-100"
                         }`}
                       >
                         <Eye className="w-3.5 h-3.5" />
@@ -182,7 +181,7 @@ export default function ReportStudio({
                           <motion.span
                             layoutId="reportViewTabUnderline"
                             transition={{ type: "spring", stiffness: 460, damping: 32 }}
-                            className="absolute bottom-0 left-0 right-0 h-[2px] bg-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.7)]"
+                            className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 to-purple-400 shadow-[0_0_10px_rgba(244,63,94,0.65)]"
                           />
                         )}
                       </button>
@@ -192,8 +191,8 @@ export default function ReportStudio({
                         onClick={() => setViewMode("raw")}
                         className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                           viewMode === "raw"
-                            ? "text-cyan-300"
-                            : "text-slate-400 hover:text-slate-200"
+                            ? "text-rose-200"
+                            : "text-rose-200/55 hover:text-rose-100"
                         }`}
                       >
                         <Code2 className="w-3.5 h-3.5" />
@@ -202,7 +201,7 @@ export default function ReportStudio({
                           <motion.span
                             layoutId="reportViewTabUnderline"
                             transition={{ type: "spring", stiffness: 460, damping: 32 }}
-                            className="absolute bottom-0 left-0 right-0 h-[2px] bg-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.7)]"
+                            className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 to-purple-400 shadow-[0_0_10px_rgba(244,63,94,0.65)]"
                           />
                         )}
                       </button>
@@ -224,7 +223,7 @@ export default function ReportStudio({
                           e.target.value,
                         )
                       }
-                      className="px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-[#04060A] text-xs font-mono uppercase text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl border border-rose-200/15 bg-[#07040C] text-xs font-mono uppercase text-rose-100 focus:outline-none focus:border-rose-400 cursor-pointer"
                     >
                       {REPORT_STATUSES.map((st) => (
                         <option key={st} value={st}>
@@ -235,11 +234,12 @@ export default function ReportStudio({
                   </div>
                 </div>
 
-                <div className="p-6 overflow-y-auto flex-1">
+                {/* Unclipped Scrollable Report Container */}
+                <div className="p-5 sm:p-6 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
                   {viewMode === "preview" ? (
                     <MarkdownPreview markdown={selectedReport.markdown_report} />
                   ) : (
-                    <pre className="p-4 rounded-xl border border-white/[0.07] bg-[#04060A] text-xs font-mono text-emerald-300/95 whitespace-pre-wrap leading-relaxed">
+                    <pre className="p-4 rounded-xl border border-rose-200/12 bg-[#07040C]/90 text-xs font-mono text-rose-200/95 whitespace-pre-wrap break-words overflow-x-auto leading-relaxed">
                       {selectedReport.markdown_report}
                     </pre>
                   )}

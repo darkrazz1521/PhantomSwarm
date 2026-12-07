@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
@@ -16,13 +16,14 @@ import {
   EmptyState,
   ErrorBanner,
   HttpStatusPill,
+  MirrorGlassCard,
   SkeletonLoader,
-  SpotlightCard,
   StatusBadge,
   formatTimestamp,
 } from "./ui";
 
 const STATUS_FILTERS = ["all", "discovered", "inspected"];
+const ITEMS_PER_PAGE = 12;
 
 function safeExternalUrl(raw) {
   if (!raw || typeof raw !== "string") return null;
@@ -33,7 +34,7 @@ const drawerSectionsVariants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.05, delayChildren: 0.06 },
+    transition: { staggerChildren: 0.045, delayChildren: 0.04 },
   },
 };
 
@@ -47,28 +48,52 @@ export default function AssetsView({
   loading,
   error,
   page,
+  initialSearch = "",
+  onClearInitialSearch,
   onPageChange,
   onRetry,
 }) {
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [clientPage, setClientPage] = useState(1);
   const [selectedAsset, setSelectedAsset] = useState(null);
 
-  const items = data?.items || [];
-  const total = data?.total ?? 0;
-  const limit = data?.limit ?? 50;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
+  useEffect(() => {
+    if (initialSearch) {
+      setSearchTerm(initialSearch);
+      setClientPage(1);
+    }
+  }, [initialSearch]);
 
-  const filtered = useMemo(() => {
+  const items = data?.items || [];
+  const total = data?.total ?? items.length;
+  const backendLimit = data?.limit ?? 100;
+  const backendPages = Math.max(1, Math.ceil(total / backendLimit));
+
+  const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return items.filter((asset) => {
       if (statusFilter !== "all" && asset.status !== statusFilter) return false;
       if (!q) return true;
-      const dom = String(asset.domain || "").toLowerCase();
-      const prog = String(asset.program_id || "").toLowerCase();
-      return dom.includes(q) || prog.includes(q);
+      const techStr = (asset.technologies || []).join(" ").toLowerCase();
+      return (
+        String(asset.domain || "").toLowerCase().includes(q) ||
+        String(asset.program_id || "").toLowerCase().includes(q) ||
+        techStr.includes(q)
+      );
     });
   }, [items, searchTerm, statusFilter]);
+
+  const totalClientPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
+  const safeClientPage = Math.min(clientPage, totalClientPages);
+  const paginatedItems = useMemo(() => {
+    const start = (safeClientPage - 1) * ITEMS_PER_PAGE;
+    return filteredItems.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredItems, safeClientPage]);
+
+  useEffect(() => {
+    setClientPage(1);
+  }, [searchTerm, statusFilter, page]);
 
   if (loading && !data) {
     return <SkeletonLoader variant="table" />;
@@ -78,137 +103,146 @@ export default function AssetsView({
     <div className="space-y-4">
       <ErrorBanner error={error} onRetry={onRetry} />
 
-      {/* Controls Bar */}
-      <SpotlightCard className="p-3">
+      {/* Search & Filter Toolbar */}
+      <MirrorGlassCard disableTilt className="p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Filter by domain or program..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#04060A]/90 border border-white/[0.08] text-sm font-mono text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-500/20 transition-all"
-            />
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-rose-300/60 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  if (initialSearch && onClearInitialSearch) onClearInitialSearch();
+                }}
+                placeholder="Search domain, program handle, or technology..."
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#07040C]/85 border border-rose-200/15 text-sm font-mono text-rose-50 placeholder:text-rose-200/40 focus:outline-none focus:border-rose-400/65 transition-all"
+              />
+            </div>
+
+            <div className="inline-flex items-center p-1 rounded-xl bg-[#07040C]/85 border border-rose-200/12">
+              {STATUS_FILTERS.map((st) => {
+                const active = statusFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`relative px-3 py-1 rounded-lg text-xs font-mono uppercase transition-colors cursor-pointer ${
+                      active ? "text-white font-semibold" : "text-rose-200/55 hover:text-rose-100"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="assetsStatusFilterPill"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-lg bg-gradient-to-r from-rose-500/30 to-purple-500/30 border border-rose-300/40"
+                      />
+                    )}
+                    <span className="relative z-10">{st}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#04060A]/80 border border-white/[0.07]">
-            {STATUS_FILTERS.map((st) => {
-              const active = statusFilter === st;
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`relative px-3 py-1 rounded-md text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
-                    active ? "text-cyan-200" : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="assetFilterPill"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute inset-0 rounded-md bg-cyan-500/18 border border-cyan-400/35"
-                    />
-                  )}
-                  <span className="relative z-10">{st}</span>
-                </button>
-              );
-            })}
+          <div className="text-xs font-mono text-rose-200/60 tabular-nums">
+            Showing {paginatedItems.length} of {filteredItems.length} filtered ({total} total)
           </div>
         </div>
-      </SpotlightCard>
+      </MirrorGlassCard>
 
-      {/* Table */}
-      {filtered.length === 0 ? (
+      {/* Assets Table */}
+      {filteredItems.length === 0 ? (
         <EmptyState
-          icon={Radar}
-          title="No matching assets found"
-          description={
-            items.length === 0
-              ? "Run a Swarm Tick to discover subdomains passively from HackerTarget and crt.sh."
-              : "Adjust your search query or status filter."
-          }
+          icon={Globe}
+          title="No assets match your filters"
+          description="Clear the search input or run a Swarm Tick to harvest and fingerprint in-scope domains."
         />
       ) : (
-        <div className="bg-[#0B1018]/80 backdrop-blur-xl border border-white/[0.07] rounded-xl overflow-hidden shadow-xl">
+        <MirrorGlassCard disableTilt className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/[0.07] bg-[#04060A]/60 text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-rose-200/12 bg-[#07040C]/70 text-[11px] font-mono uppercase tracking-wider text-rose-200/60">
                   <th className="py-3 px-4">Domain</th>
-                  <th className="py-3 px-4">Program</th>
-                  <th className="py-3 px-4">Source</th>
-                  <th className="py-3 px-4">HTTP Status</th>
-                  <th className="py-3 px-4">Tech Stack</th>
-                  <th className="py-3 px-4">Drift</th>
+                  <th className="py-3 px-3">Program</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3">HTTP</th>
+                  <th className="py-3 px-3">Technologies</th>
+                  <th className="py-3 px-3">Source</th>
+                  <th className="py-3 px-4 text-right">Inspected</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.05] text-sm">
-                {filtered.map((asset) => {
-                  const techs = asset.tech_stack || [];
-                  const isSelected = selectedAsset?.domain === asset.domain;
+              <tbody className="divide-y divide-rose-200/8 text-sm">
+                {paginatedItems.map((asset) => {
+                  const techs = asset.technologies || [];
+                  const isSelected =
+                    (selectedAsset?.id || selectedAsset?.domain) === (asset.id || asset.domain);
+
                   return (
                     <tr
                       key={asset.id || asset.domain}
                       onClick={() => setSelectedAsset(asset)}
-                      className={`cursor-pointer transition-colors ${
+                      className={`group cursor-pointer transition-all duration-150 ${
                         isSelected
-                          ? "bg-cyan-500/12"
-                          : "hover:bg-cyan-500/[0.04]"
+                          ? "bg-rose-500/[0.1] border-l-2 border-l-rose-400"
+                          : "hover:bg-rose-500/[0.04]"
                       }`}
                     >
-                      <td className="py-3 px-4">
-                        <div className="font-mono text-xs font-semibold text-cyan-300">
-                          {asset.domain}
+                      <td className="py-3 px-4 font-mono text-xs text-rose-100 font-medium">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate max-w-[260px] group-hover:text-rose-300 transition-colors">
+                            {asset.domain}
+                          </span>
+                          {asset.is_new && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/18 border border-rose-400/40 text-rose-200 text-[10px] font-mono shadow-[0_0_8px_rgba(244,63,94,0.2)]">
+                              NEW
+                            </span>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <StatusBadge value={asset.status} />
-                          {asset.title && (
-                            <span className="text-[11px] text-slate-500 truncate max-w-[210px]">
-                              {asset.title}
+                        {asset.page_title && (
+                          <div className="text-[11px] text-rose-200/45 font-sans truncate max-w-[260px] mt-0.5">
+                            {asset.page_title}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-rose-200/75">
+                        {asset.program_id}
+                      </td>
+                      <td className="py-3 px-3">
+                        <StatusBadge value={asset.status} />
+                      </td>
+                      <td className="py-3 px-3">
+                        <HttpStatusPill code={asset.http_status} />
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex flex-wrap gap-1 max-w-[220px]">
+                          {techs.length === 0 ? (
+                            <span className="text-xs font-mono text-rose-200/35">—</span>
+                          ) : (
+                            techs.slice(0, 3).map((t) => (
+                              <span
+                                key={t}
+                                className="px-2 py-0.5 rounded-md border border-sky-400/30 bg-sky-400/10 text-sky-200 font-mono text-[10px]"
+                              >
+                                {t}
+                              </span>
+                            ))
+                          )}
+                          {techs.length > 3 && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-white/[0.04] text-rose-200/60 font-mono text-[10px]">
+                              +{techs.length - 3}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-300">
-                        {asset.program_id || "—"}
+                      <td className="py-3 px-3">
+                        <StatusBadge value={asset.source || "unknown"} />
                       </td>
-                      <td className="py-3 px-4">
-                        <StatusBadge value={asset.source || "crt.sh"} />
-                      </td>
-                      <td className="py-3 px-4">
-                        {asset.status === "discovered" ? (
-                          <span className="text-xs font-mono text-slate-500">Pending probe</span>
-                        ) : (
-                          <HttpStatusPill code={asset.http_status} />
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        {techs.length === 0 ? (
-                          <span className="text-xs font-mono text-slate-600">—</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {techs.map((tech) => (
-                              <span
-                                key={tech}
-                                className="px-1.5 py-0.5 rounded-md bg-slate-950/80 border border-white/[0.08] text-[11px] font-mono text-slate-300"
-                              >
-                                {tech}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        {asset.has_changes ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-300 font-mono text-[11px] shadow-[0_0_12px_rgba(245,158,11,0.16)]">
-                            <GitCompareArrows className="w-3 h-3" />
-                            CHANGED
-                          </span>
-                        ) : (
-                          <span className="text-xs font-mono text-slate-600">Stable</span>
-                        )}
+                      <td className="py-3 px-4 text-right font-mono text-[11px] text-rose-200/50 tabular-nums">
+                        {formatTimestamp(asset.last_inspected_at || asset.discovered_at)}
                       </td>
                     </tr>
                   );
@@ -217,201 +251,170 @@ export default function AssetsView({
             </table>
           </div>
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-white/[0.07] bg-[#04060A]/40 text-xs font-mono text-slate-400 tabular-nums">
-              <span>
-                Page {page} of {totalPages} ({total} total assets)
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => onPageChange(page - 1)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-white/[0.08] bg-[#0B1018] disabled:opacity-40 hover:border-cyan-500/40 cursor-pointer"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => onPageChange(page + 1)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-white/[0.08] bg-[#0B1018] disabled:opacity-40 hover:border-cyan-500/40 cursor-pointer"
-                >
-                  Next
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+          {/* Crisp Client-Side (12/page) + Batch Pagination Footer */}
+          <div className="px-4 py-3 border-t border-rose-200/12 flex flex-wrap items-center justify-between gap-3 bg-[#07040C]/65">
+            <span className="text-xs font-mono text-rose-200/55 tabular-nums">
+              Page {safeClientPage} of {totalClientPages} (12 / page)
+              {backendPages > 1 ? ` · Batch ${page}/${backendPages}` : ""}
+            </span>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safeClientPage <= 1}
+                onClick={() => setClientPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200/15 bg-[#120B1C] text-xs font-mono text-rose-100 hover:bg-[#1A1028] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Prev
+              </button>
+
+              {Array.from({ length: totalClientPages }).map((_, idx) => {
+                const pNum = idx + 1;
+                if (
+                  totalClientPages > 7 &&
+                  Math.abs(pNum - safeClientPage) > 2 &&
+                  pNum !== 1 &&
+                  pNum !== totalClientPages
+                ) {
+                  return null;
+                }
+                return (
+                  <button
+                    key={pNum}
+                    type="button"
+                    onClick={() => setClientPage(pNum)}
+                    className={`min-w-[30px] h-7 px-2 rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer border ${
+                      pNum === safeClientPage
+                        ? "bg-gradient-to-r from-rose-500/30 to-purple-500/30 border-rose-400/50 text-white font-semibold"
+                        : "bg-[#120B1C] border-rose-200/12 text-rose-200/70 hover:text-white"
+                    }`}
+                  >
+                    {pNum}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                disabled={safeClientPage >= totalClientPages}
+                onClick={() => setClientPage((p) => Math.min(totalClientPages, p + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200/15 bg-[#120B1C] text-xs font-mono text-rose-100 hover:bg-[#1A1028] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+              >
+                Next
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+
+              {backendPages > 1 && (
+                <div className="inline-flex items-center gap-1 ml-2 pl-2 border-l border-rose-200/12">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => onPageChange(Math.max(1, page - 1))}
+                    className="px-2 py-1 rounded-md border border-rose-200/12 text-[11px] font-mono text-rose-200/70 hover:text-white disabled:opacity-40 cursor-pointer"
+                  >
+                    ‹ Batch
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page >= backendPages}
+                    onClick={() => onPageChange(Math.min(backendPages, page + 1))}
+                    className="px-2 py-1 rounded-md border border-rose-200/12 text-[11px] font-mono text-rose-200/70 hover:text-white disabled:opacity-40 cursor-pointer"
+                  >
+                    Batch ›
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        </MirrorGlassCard>
       )}
 
-      {/* Spring-Animated Slide-over Asset Inspector Drawer */}
+      {/* Animated Slide-Over Asset Detail Drawer */}
       <AnimatePresence>
         {selectedAsset && (
-          <div className="fixed inset-0 z-50 flex justify-end">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex justify-end bg-[#07040C]/80 backdrop-blur-sm"
+            onClick={() => setSelectedAsset(null)}
+          >
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="fixed inset-0 bg-black/75 backdrop-blur-sm"
-              onClick={() => setSelectedAsset(null)}
-              aria-hidden="true"
-            />
-
-            <motion.aside
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 34 }}
-              className="relative z-10 w-full max-w-xl bg-[#0B1018]/95 backdrop-blur-2xl border-l border-white/[0.09] h-full overflow-y-auto p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xl bg-[#120B1C]/95 backdrop-blur-2xl border-l border-rose-200/20 h-full overflow-y-auto p-6 space-y-6 shadow-2xl"
             >
+              <div className="flex items-start justify-between gap-4 border-b border-rose-200/12 pb-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <StatusBadge value={selectedAsset.status} />
+                    <HttpStatusPill code={selectedAsset.http_status} />
+                    <StatusBadge value={selectedAsset.source || "unknown"} />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-mono text-base font-bold text-rose-50 break-all">
+                      {selectedAsset.domain}
+                    </h3>
+                    <CopyButton compact text={selectedAsset.domain} label="Copy" />
+                  </div>
+                  <p className="text-xs text-rose-200/55 font-mono mt-1">
+                    Program: {selectedAsset.program_id}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedAsset(null)}
+                  className="p-1.5 rounded-lg text-rose-200/60 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                  aria-label="Close detail drawer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
               <motion.div
                 variants={drawerSectionsVariants}
                 initial="hidden"
                 animate="visible"
-                className="space-y-5"
+                className="space-y-6"
               >
-                <motion.div
-                  variants={drawerItemVariants}
-                  className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.07]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs font-mono text-cyan-400 mb-1">
-                      <Globe className="w-3.5 h-3.5" />
-                      <span>ASSET INSPECTOR</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-mono font-bold text-slate-100 break-all">
-                        {selectedAsset.domain}
-                      </h2>
-                      <CopyButton
-                        text={selectedAsset.domain}
-                        label="Copy"
-                        copiedLabel="Copied"
-                        compact
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 mt-2">
-                      <StatusBadge value={selectedAsset.status} />
-                      <StatusBadge value={selectedAsset.source || "crt.sh"} />
-                      <HttpStatusPill code={selectedAsset.http_status} />
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAsset(null)}
-                    className="p-1.5 rounded-lg border border-white/[0.08] bg-[#04060A] text-slate-400 hover:text-slate-100 cursor-pointer"
-                    aria-label="Close inspector"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </motion.div>
-
-                {/* Metadata Summary */}
-                <motion.div
-                  variants={drawerItemVariants}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
-                >
-                  <div className="p-3 rounded-xl bg-[#04060A]/80 border border-white/[0.07]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500 uppercase font-mono text-[10px]">
-                        Final URL
-                      </span>
-                      {selectedAsset.final_url && (
-                        <CopyButton
-                          text={selectedAsset.final_url}
-                          label="Copy URL"
-                          copiedLabel="Copied"
-                          compact
-                        />
-                      )}
-                    </div>
-                    {safeExternalUrl(selectedAsset.final_url) ? (
-                      <a
-                        href={safeExternalUrl(selectedAsset.final_url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-1.5 flex items-center gap-1 font-mono text-cyan-400 hover:underline break-all"
-                      >
-                        <span>{selectedAsset.final_url}</span>
-                        <ExternalLink className="w-3 h-3 shrink-0" />
-                      </a>
-                    ) : (
-                      <p className="mt-1.5 font-mono text-slate-400">
-                        {selectedAsset.final_url || "—"}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#04060A]/80 border border-white/[0.07]">
-                    <span className="text-slate-500 uppercase font-mono text-[10px]">
+                <motion.div variants={drawerItemVariants} className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/80">
+                    <span className="text-rose-200/50 block mb-1 font-mono uppercase text-[10px]">
                       Page Title
                     </span>
-                    <p className="mt-1.5 text-slate-200 break-words">
-                      {selectedAsset.title || "—"}
-                    </p>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#04060A]/80 border border-white/[0.07]">
-                    <span className="text-slate-500 uppercase font-mono text-[10px]">Program</span>
-                    <p className="mt-1.5 font-mono text-slate-300">
-                      {selectedAsset.program_id || "—"}
-                    </p>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#04060A]/80 border border-white/[0.07]">
-                    <span className="text-slate-500 uppercase font-mono text-[10px]">
-                      Inspected At
+                    <span className="text-rose-50 font-medium break-words">
+                      {selectedAsset.page_title || "—"}
                     </span>
-                    <p className="mt-1.5 font-mono text-slate-300 tabular-nums">
-                      {formatTimestamp(selectedAsset.inspected_at || selectedAsset.discovered_at)}
-                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/80">
+                    <span className="text-rose-200/50 block mb-1 font-mono uppercase text-[10px]">
+                      Server Header
+                    </span>
+                    <span className="text-rose-50 font-mono break-words">
+                      {selectedAsset.server_header || "—"}
+                    </span>
                   </div>
                 </motion.div>
 
-                {selectedAsset.probe_error && (
-                  <motion.div
-                    variants={drawerItemVariants}
-                    className="p-3 rounded-xl border border-rose-500/35 bg-rose-500/10 text-xs font-mono text-rose-300"
-                  >
-                    Probe Error: {selectedAsset.probe_error}
-                  </motion.div>
-                )}
-
-                {selectedAsset.has_changes && (selectedAsset.changes_detected || []).length > 0 && (
-                  <motion.div
-                    variants={drawerItemVariants}
-                    className="p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 space-y-1"
-                  >
-                    <div className="text-xs font-mono font-semibold text-amber-300">
-                      Detected Surface Drift
-                    </div>
-                    {selectedAsset.changes_detected.map((change, idx) => (
-                      <p key={idx} className="text-xs font-mono text-amber-200/90">
-                        {change}
-                      </p>
-                    ))}
-                  </motion.div>
-                )}
-
-                {/* Tech Stack */}
                 <motion.div variants={drawerItemVariants}>
-                  <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">
-                    Fingerprinted Tech Stack
-                  </h3>
-                  {(selectedAsset.tech_stack || []).length === 0 ? (
-                    <p className="text-xs font-mono text-slate-600">
-                      No technologies fingerprinted.
-                    </p>
+                  <h4 className="text-xs font-mono uppercase tracking-wider text-rose-200/65 mb-2 flex items-center gap-1.5">
+                    <Radar className="w-3.5 h-3.5 text-sky-300" />
+                    Detected Technologies ({(selectedAsset.technologies || []).length})
+                  </h4>
+                  {(selectedAsset.technologies || []).length === 0 ? (
+                    <p className="text-xs font-mono text-rose-200/45">No technologies fingerprinted.</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
-                      {selectedAsset.tech_stack.map((tech) => (
+                      {selectedAsset.technologies.map((tech) => (
                         <span
                           key={tech}
-                          className="px-2 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-xs font-mono text-cyan-300"
+                          className="px-2.5 py-1 rounded-lg border border-sky-400/30 bg-sky-400/10 text-sky-200 font-mono text-xs"
                         >
                           {tech}
                         </span>
@@ -420,75 +423,76 @@ export default function AssetsView({
                   )}
                 </motion.div>
 
-                {/* Response Headers */}
-                <motion.div variants={drawerItemVariants}>
-                  <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">
-                    Response Headers
-                  </h3>
-                  {Object.keys(selectedAsset.headers || {}).length === 0 ? (
-                    <p className="text-xs font-mono text-slate-600">No headers captured.</p>
-                  ) : (
-                    <div className="rounded-xl border border-white/[0.07] bg-[#04060A]/80 divide-y divide-white/[0.05] max-h-60 overflow-y-auto">
-                      {Object.entries(selectedAsset.headers).map(([key, val]) => (
-                        <div key={key} className="px-3 py-2 text-xs font-mono flex gap-3">
-                          <span className="text-cyan-400 shrink-0 w-44 truncate">{key}</span>
-                          <span className="text-slate-300 break-all">{String(val)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </motion.div>
-
-                {/* Meta Tags */}
-                <motion.div variants={drawerItemVariants}>
-                  <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">
-                    HTML Meta Tags
-                  </h3>
-                  {Object.keys(selectedAsset.meta_tags || {}).length === 0 ? (
-                    <p className="text-xs font-mono text-slate-600">No HTML meta tags captured.</p>
-                  ) : (
-                    <div className="rounded-xl border border-white/[0.07] bg-[#04060A]/80 divide-y divide-white/[0.05] max-h-48 overflow-y-auto">
-                      {Object.entries(selectedAsset.meta_tags).map(([key, val]) => (
-                        <div key={key} className="px-3 py-2 text-xs font-mono flex gap-3">
-                          <span className="text-emerald-400 shrink-0 w-36 truncate">{key}</span>
-                          <span className="text-slate-300 break-all">{String(val)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </motion.div>
-
-                {/* Wayback Archived Paths */}
                 <motion.div variants={drawerItemVariants}>
                   <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-xs font-mono uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                      <Archive className="w-3.5 h-3.5 text-amber-400" />
-                      Wayback Archived Paths
-                    </h3>
-                    <span className="text-xs font-mono text-slate-500 tabular-nums">
-                      {selectedAsset.archived_urls_count ?? 0} unique URLs
-                    </span>
+                    <h4 className="text-xs font-mono uppercase tracking-wider text-rose-200/65">
+                      Security &amp; HTTP Headers
+                    </h4>
+                    <CopyButton
+                      compact
+                      text={JSON.stringify(selectedAsset.security_headers || {}, null, 2)}
+                      label="Copy Headers"
+                    />
                   </div>
-                  {(selectedAsset.archived_sample_paths || []).length === 0 ? (
-                    <p className="text-xs font-mono text-slate-600">
-                      No archived paths collected yet.
+                  <pre className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/90 text-[11px] font-mono text-purple-200 overflow-x-auto leading-relaxed">
+                    {JSON.stringify(selectedAsset.security_headers || {}, null, 2)}
+                  </pre>
+                </motion.div>
+
+                <motion.div variants={drawerItemVariants}>
+                  <h4 className="text-xs font-mono uppercase tracking-wider text-rose-200/65 mb-2 flex items-center gap-1.5">
+                    <Archive className="w-3.5 h-3.5 text-amber-300" />
+                    Wayback Historical Endpoints ({(selectedAsset.wayback_urls || []).length})
+                  </h4>
+                  {(selectedAsset.wayback_urls || []).length === 0 ? (
+                    <p className="text-xs font-mono text-rose-200/45">
+                      No Wayback URLs harvested for this asset yet.
                     </p>
                   ) : (
-                    <div className="rounded-xl border border-white/[0.07] bg-[#04060A]/80 p-3 space-y-1 max-h-52 overflow-y-auto">
-                      {selectedAsset.archived_sample_paths.map((path, idx) => (
-                        <div
-                          key={`${path}-${idx}`}
-                          className="text-xs font-mono text-slate-300 break-all"
-                        >
-                          {path}
-                        </div>
-                      ))}
+                    <div className="max-h-48 overflow-y-auto rounded-xl border border-rose-200/12 bg-[#07040C]/85 divide-y divide-rose-200/8">
+                      {selectedAsset.wayback_urls.map((url) => {
+                        const safeHref = safeExternalUrl(url);
+                        return (
+                          <div
+                            key={url}
+                            className="px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-mono text-rose-100/80"
+                          >
+                            <span className="truncate">{url}</span>
+                            {safeHref && (
+                              <a
+                                href={safeHref}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                className="text-rose-300 hover:text-rose-200 shrink-0"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
+                  )}
+                </motion.div>
+
+                <motion.div variants={drawerItemVariants}>
+                  <h4 className="text-xs font-mono uppercase tracking-wider text-rose-200/65 mb-2 flex items-center gap-1.5">
+                    <GitCompareArrows className="w-3.5 h-3.5 text-rose-300" />
+                    Surface Diff Changes ({(selectedAsset.surface_changes || []).length})
+                  </h4>
+                  {(selectedAsset.surface_changes || []).length === 0 ? (
+                    <p className="text-xs font-mono text-rose-200/45">
+                      No surface mutations recorded across snapshots.
+                    </p>
+                  ) : (
+                    <pre className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/90 text-[11px] font-mono text-rose-200 overflow-x-auto leading-relaxed">
+                      {JSON.stringify(selectedAsset.surface_changes, null, 2)}
+                    </pre>
                   )}
                 </motion.div>
               </motion.div>
-            </motion.aside>
-          </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

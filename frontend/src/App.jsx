@@ -2,16 +2,19 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  BrainCircuit,
   CheckCircle2,
+  Download,
   FileText,
+  Home,
   Layers,
   LogOut,
   Menu,
   Play,
   Radar,
   RefreshCw,
+  Search,
   ShieldAlert,
-  ShieldCheck,
   User,
   X,
 } from "lucide-react";
@@ -26,13 +29,21 @@ import {
 } from "./api";
 import AssetsView from "./components/AssetsView";
 import CommandCenter from "./components/CommandCenter";
+import CommandPalette from "./components/CommandPalette";
+import HomePage from "./components/HomePage";
 import LoginPage from "./components/LoginPage";
+import NeuralBrainView from "./components/NeuralBrainView";
 import ProgramsView from "./components/ProgramsView";
 import ReportStudio from "./components/ReportStudio";
 import TriageQueue from "./components/TriageQueue";
-import { AtmosphericBackdrop, formatDurationMs } from "./components/ui";
+import {
+  AtmosphericBackdrop,
+  ButterflyEmblem,
+  formatDurationMs,
+} from "./components/ui";
 
 const NAV_ITEMS = [
+  { id: "brain", label: "Neural Brain", icon: BrainCircuit },
   { id: "overview", label: "Command Center", icon: Activity },
   { id: "assets", label: "Assets", icon: Radar },
   { id: "findings", label: "Triage Queue", icon: ShieldAlert },
@@ -51,11 +62,19 @@ const TOAST_TTL_MS = 5500;
 export default function App() {
   const [authToken, setAuthTokenState] = useState(() => getAuthToken());
   const [authUsername, setAuthUsername] = useState(() => getStoredUsername());
-  const [loginNotice, setLoginNotice] = useState("");
+  const [publicScreen, setPublicScreen] = useState("home");
+  const [viewingHome, setViewingHome] = useState(false);
 
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState("brain");
+  const [selectedAgentName, setSelectedAgentName] = useState(null);
+  const [assetsInitialSearch, setAssetsInitialSearch] = useState("");
+  const [cinemaMode, setCinemaMode] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pollInterval, setPollInterval] = useState(() => getStoredPollInterval());
+
+  // PWA install prompt state
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
 
   // System health & tick state
   const [health, setHealth] = useState({ status: "checking", db: "unknown", latencyMs: null });
@@ -101,26 +120,13 @@ export default function App() {
     setFindingsError(null);
     setReportsError(null);
     setProgramsError(null);
+    setSelectedAgentName(null);
+    setAssetsInitialSearch("");
+    setCinemaMode(false);
+    setPaletteOpen(false);
+    setViewingHome(false);
     setToasts([]);
   }, []);
-
-  const handleLogout = useCallback(
-    (noticeMsg = "") => {
-      clearAuthToken();
-      setAuthTokenState("");
-      setAuthUsername("admin");
-      setLoginNotice(noticeMsg);
-      resetDashboardState();
-    },
-    [resetDashboardState],
-  );
-
-  useEffect(() => {
-    setUnauthorizedHandler((detail) => {
-      handleLogout(detail || "Session expired. Please sign in again.");
-    });
-    return () => setUnauthorizedHandler(null);
-  }, [handleLogout]);
 
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
@@ -137,6 +143,66 @@ export default function App() {
     [dismissToast],
   );
 
+  const handleLogout = useCallback(
+    (targetPublicScreen = "home") => {
+      clearAuthToken();
+      setAuthTokenState("");
+      setAuthUsername("admin");
+      setPublicScreen(targetPublicScreen);
+      resetDashboardState();
+    },
+    [resetDashboardState],
+  );
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      handleLogout("login");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout]);
+
+  // Capture PWA beforeinstallprompt
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onInstalled = () => {
+      setDeferredInstallPrompt(null);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!deferredInstallPrompt) return;
+    try {
+      await deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+    } finally {
+      setDeferredInstallPrompt(null);
+    }
+  };
+
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K for Command Palette, Escape for Cinema Mode
+  useEffect(() => {
+    if (!authToken || viewingHome) return undefined;
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      } else if (e.key === "Escape" && cinemaMode && !paletteOpen) {
+        setCinemaMode(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [authToken, viewingHome, cinemaMode, paletteOpen]);
+
   const loadHealth = useCallback(async () => {
     const start = performance.now();
     try {
@@ -151,6 +217,11 @@ export default function App() {
       setHealth({ status: "error", db: "disconnected", latencyMs: null });
     }
   }, []);
+
+  // Poll public health for HomePage & header
+  useEffect(() => {
+    loadHealth();
+  }, [loadHealth]);
 
   const loadOverviewAndAgents = useCallback(async () => {
     setOverviewLoading(true);
@@ -171,7 +242,7 @@ export default function App() {
       setAssetsLoading(true);
       setAssetsError(null);
       try {
-        const res = await api.fetchAssets(page, 50);
+        const res = await api.fetchAssets(page, 100);
         setAssetsData(res);
       } catch (err) {
         setAssetsError(err);
@@ -187,7 +258,7 @@ export default function App() {
       setFindingsLoading(true);
       setFindingsError(null);
       try {
-        const res = await api.fetchFindings(status, 1, 50);
+        const res = await api.fetchFindings(status, 1, 100);
         setFindingsData(res);
       } catch (err) {
         setFindingsError(err);
@@ -202,7 +273,7 @@ export default function App() {
     setReportsLoading(true);
     setReportsError(null);
     try {
-      const res = await api.fetchReports(null, 1, 50);
+      const res = await api.fetchReports(null, 1, 100);
       setReportsData(res);
     } catch (err) {
       setReportsError(err);
@@ -215,7 +286,7 @@ export default function App() {
     setProgramsLoading(true);
     setProgramsError(null);
     try {
-      const res = await api.fetchPrograms(1, 50);
+      const res = await api.fetchPrograms(1, 100);
       setProgramsData(res);
     } catch (err) {
       setProgramsError(err);
@@ -224,10 +295,20 @@ export default function App() {
     }
   }, []);
 
+  // Initial authenticated preload so Hot Targets & Command Palette always have data
+  useEffect(() => {
+    if (!authToken) return;
+    loadOverviewAndAgents();
+    loadAssets(1);
+    loadFindings("all");
+    loadPrograms();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authToken]);
+
   const refreshActiveTab = useCallback(() => {
     if (!authToken) return undefined;
     loadHealth();
-    if (activeTab === "overview") return loadOverviewAndAgents();
+    if (activeTab === "brain" || activeTab === "overview") return loadOverviewAndAgents();
     if (activeTab === "assets") return loadAssets(assetsPage);
     if (activeTab === "findings") return loadFindings(findingsFilter);
     if (activeTab === "reports") return loadReports();
@@ -247,8 +328,30 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    refreshActiveTab();
-  }, [refreshActiveTab]);
+    if (!authToken) return;
+    if (activeTab === "reports" && !reportsData) {
+      loadReports();
+    } else if (activeTab === "assets" && !assetsData) {
+      loadAssets(assetsPage);
+    } else if (activeTab === "findings" && !findingsData) {
+      loadFindings(findingsFilter);
+    } else if (activeTab === "programs" && !programsData) {
+      loadPrograms();
+    }
+  }, [
+    authToken,
+    activeTab,
+    reportsData,
+    assetsData,
+    findingsData,
+    programsData,
+    assetsPage,
+    findingsFilter,
+    loadReports,
+    loadAssets,
+    loadFindings,
+    loadPrograms,
+  ]);
 
   useEffect(() => {
     if (!authToken || !pollInterval) return undefined;
@@ -257,6 +360,23 @@ export default function App() {
     }, pollInterval);
     return () => clearInterval(id);
   }, [authToken, pollInterval, refreshActiveTab]);
+
+  const handleNavigateTab = useCallback((tabId, optionalAssetQuery = "") => {
+    setViewingHome(false);
+    if (tabId !== "brain") setCinemaMode(false);
+    setActiveTab(tabId);
+    if (tabId === "assets" && optionalAssetQuery) {
+      setAssetsInitialSearch(optionalAssetQuery);
+    }
+    setMobileMenuOpen(false);
+  }, []);
+
+  const handleInspectAgent = useCallback((agentName) => {
+    setViewingHome(false);
+    setActiveTab("brain");
+    setSelectedAgentName(agentName);
+    setMobileMenuOpen(false);
+  }, []);
 
   const handleRunTick = async () => {
     if (tickRunning) return;
@@ -277,10 +397,10 @@ export default function App() {
       await Promise.all([
         loadHealth(),
         loadOverviewAndAgents(),
-        activeTab === "assets" ? loadAssets(assetsPage) : Promise.resolve(),
-        activeTab === "findings" ? loadFindings(findingsFilter) : Promise.resolve(),
-        activeTab === "reports" ? loadReports() : Promise.resolve(),
-        activeTab === "programs" ? loadPrograms() : Promise.resolve(),
+        loadAssets(assetsPage),
+        loadFindings(findingsFilter),
+        reportsData ? loadReports() : Promise.resolve(),
+        loadPrograms(),
       ]);
     } catch (err) {
       if (!err?.isAuthError) {
@@ -319,8 +439,7 @@ export default function App() {
       showToast("success", "Finding Updated", `Status changed to ${status}.`);
     } catch (err) {
       if (!err?.isAuthError) {
-        setFindingsError(err);
-        showToast("error", "Update Failed", err?.message || "Unexpected error");
+        showToast("error", "Failed to Update Finding", err?.message || "Unexpected error");
       }
     } finally {
       setUpdatingFindingId(null);
@@ -331,395 +450,502 @@ export default function App() {
     setUpdatingReportId(reportId);
     try {
       await api.updateReportStatus(reportId, status);
-      await loadReports();
-      showToast("success", "Report Status Updated", `Report marked as ${status}.`);
+      await Promise.all([loadReports(), loadOverviewAndAgents()]);
+      showToast("success", "Report Updated", `Report marked as ${status}.`);
     } catch (err) {
       if (!err?.isAuthError) {
-        setReportsError(err);
-        showToast("error", "Update Failed", err?.message || "Unexpected error");
+        showToast("error", "Failed to Update Report", err?.message || "Unexpected error");
       }
     } finally {
       setUpdatingReportId(null);
     }
   };
 
-  const activeNav = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
-  const isConnected = health.db === "connected";
+  const handlePollChange = (val) => {
+    setPollInterval(val);
+    setStoredPollInterval(val);
+  };
+
+  const handleLoginSuccess = (token, username) => {
+    setAuthTokenState(token);
+    setAuthUsername(username || "admin");
+    setViewingHome(false);
+    setActiveTab("brain");
+    showToast("success", "Authenticated", `Operator ${username || "admin"} connected.`);
+  };
+
+  // Unauthenticated Public Flow: HomePage <-> LoginPage
+  if (!authToken) {
+    if (publicScreen === "login") {
+      return (
+        <LoginPage
+          onLoginSuccess={handleLoginSuccess}
+          onBackHome={() => setPublicScreen("home")}
+        />
+      );
+    }
+    return (
+      <HomePage
+        health={health}
+        isAuthenticated={false}
+        onOpenLogin={() => setPublicScreen("login")}
+        onEnterMissionControl={() => setPublicScreen("login")}
+        canInstall={Boolean(deferredInstallPrompt)}
+        onInstallApp={handleInstallApp}
+      />
+    );
+  }
+
+  // Authenticated operator temporarily viewing Home Showcase
+  if (viewingHome) {
+    return (
+      <HomePage
+        health={health}
+        isAuthenticated
+        onOpenLogin={() => setViewingHome(false)}
+        onEnterMissionControl={() => setViewingHome(false)}
+        canInstall={Boolean(deferredInstallPrompt)}
+        onInstallApp={handleInstallApp}
+      />
+    );
+  }
+
+  const currentTabMeta = NAV_ITEMS.find((t) => t.id === activeTab) || NAV_ITEMS[0];
+  const isHealthy = health.status === "ok" && health.db === "connected";
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full">
+      {/* Brand Header (clicks through to Chrysalis Home) */}
+      <button
+        type="button"
+        onClick={() => {
+          setCinemaMode(false);
+          setViewingHome(true);
+          setMobileMenuOpen(false);
+        }}
+        className="h-16 px-5 flex items-center gap-3 border-b border-rose-200/12 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+      >
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500/20 via-purple-500/20 to-sky-400/20 border border-rose-300/25 flex items-center justify-center shadow-[0_0_20px_rgba(244,63,94,0.22)]">
+          <ButterflyEmblem className="w-5 h-5" />
+        </div>
+        <div>
+          <span className="font-display font-bold tracking-tight text-sm block bg-gradient-to-r from-rose-200 via-purple-200 to-sky-200 bg-clip-text text-transparent">
+            PhantomSwarm
+          </span>
+          <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-rose-200/55">
+            Chrysalis OS
+          </span>
+        </div>
+      </button>
+
+      {/* Navigation with Smooth Rose-Orchid layoutId Pill */}
+      <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleNavigateTab(item.id)}
+              className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                active ? "text-white" : "text-rose-100/65 hover:text-white"
+              }`}
+            >
+              {active && (
+                <motion.div
+                  layoutId="activeNavPill"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  className="absolute inset-0 rounded-xl bg-gradient-to-r from-rose-500/20 via-purple-500/18 to-sky-400/12 border border-rose-300/35 shadow-[0_0_24px_rgba(244,63,94,0.18)]"
+                />
+              )}
+              <Icon
+                className={`w-4 h-4 relative z-10 ${
+                  active ? "text-rose-300" : "text-rose-200/50"
+                }`}
+              />
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          );
+        })}
+
+        <div className="pt-3 mt-3 border-t border-rose-200/10">
+          <button
+            type="button"
+            onClick={() => {
+              setCinemaMode(false);
+              setViewingHome(true);
+              setMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-mono text-rose-200/60 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5 text-rose-300/70" />
+            <span>Home Showcase</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Bottom Operator & Status Card */}
+      <div className="p-4 border-t border-rose-200/12 space-y-2.5">
+        <div className="p-3 rounded-xl bg-[#07040C]/85 border border-rose-200/12 text-[11px] font-mono space-y-1.5">
+          <div className="flex items-center justify-between text-rose-200/70">
+            <span>Swarm Mode</span>
+            <span className="text-sky-300">PASSIVE</span>
+          </div>
+          <div className="flex items-center justify-between text-rose-200/70">
+            <span>Operator</span>
+            <span className="text-rose-100 truncate max-w-[115px]">{authUsername}</span>
+          </div>
+          <div className="flex items-center justify-between text-rose-200/70">
+            <span>Telemetry</span>
+            <span className={isHealthy ? "text-emerald-300" : "text-amber-300"}>
+              {isHealthy ? "ONLINE" : "DEGRADED"}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
-    <AnimatePresence mode="wait">
-      {!authToken ? (
-        <LoginPage
-          key="login-view"
-          notice={loginNotice}
-          onLoginSuccess={(res) => {
-            setLoginNotice("");
-            setAuthTokenState(res.access_token);
-            setAuthUsername(res.username || "admin");
-          }}
-        />
-      ) : (
-        <motion.div
-          key="mission-control"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.22 }}
-          className="min-h-screen bg-[#04060A] text-slate-100 flex relative"
-        >
-          <AtmosphericBackdrop />
+    <div className="min-h-screen relative text-[#FDF2F8] flex selection:bg-rose-500/30">
+      <AtmosphericBackdrop />
 
-          {/* Mobile Sidebar Backdrop */}
-          <AnimatePresence>
-            {mobileMenuOpen && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 z-40 bg-black/75 backdrop-blur-xs lg:hidden"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-hidden="true"
-              />
-            )}
-          </AnimatePresence>
+      {/* Global Command Palette (Ctrl+K) */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        agentsData={agentsData}
+        assetsData={assetsData}
+        programsData={programsData}
+        cinemaMode={cinemaMode}
+        onNavigateTab={handleNavigateTab}
+        onInspectAgent={handleInspectAgent}
+        onGoHome={() => {
+          setCinemaMode(false);
+          setViewingHome(true);
+        }}
+        onRunTick={handleRunTick}
+        onToggleCinemaMode={() => {
+          setViewingHome(false);
+          setActiveTab("brain");
+          setCinemaMode((prev) => !prev);
+        }}
+        onLogout={() => handleLogout("home")}
+      />
 
-          {/* Left Sidebar Navigation */}
-          <aside
-            className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-[#0B1018]/85 backdrop-blur-xl border-r border-white/[0.07] flex flex-col transition-transform duration-200 lg:translate-x-0 ${
-              mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
-            }`}
+      {/* Desktop Sidebar (hidden during Zen Cinema Mode) */}
+      {!cinemaMode && (
+        <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-rose-200/12 bg-[#0D0716]/80 backdrop-blur-2xl sticky top-0 h-screen z-20">
+          {sidebarContent}
+        </aside>
+      )}
+
+      {/* Mobile Sidebar Drawer */}
+      <AnimatePresence>
+        {mobileMenuOpen && !cinemaMode && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-40 lg:hidden flex bg-[#07040C]/80 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
           >
-            <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center text-cyan-300 shadow-[0_0_16px_rgba(6,182,212,0.2)]">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold tracking-tight text-slate-100">
-                    PhantomSwarm
-                  </div>
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-cyan-400">
-                    Mission Control
-                  </div>
+            <motion.aside
+              initial={{ x: -260 }}
+              animate={{ x: 0 }}
+              exit={{ x: -260 }}
+              transition={{ type: "spring", stiffness: 380, damping: 35 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-64 h-full bg-[#120B1C] border-r border-rose-200/15"
+            >
+              {sidebarContent}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Content Shell */}
+      <div className="flex-1 flex flex-col min-w-0 relative z-10">
+        {/* Sticky Top Status Bar (hidden during Zen Cinema Mode) */}
+        {!cinemaMode && (
+          <header className="sticky top-0 z-20 h-16 px-4 lg:px-6 border-b border-rose-200/12 bg-[#07040C]/75 backdrop-blur-2xl flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 rounded-xl border border-rose-200/15 bg-[#120B1C] text-rose-100 cursor-pointer"
+                aria-label="Open menu"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+
+              <div className="min-w-0">
+                <h1 className="font-display text-sm sm:text-base font-bold text-rose-50 truncate">
+                  {currentTabMeta.label}
+                </h1>
+              </div>
+
+              {/* Swarm Heartbeat + Latency Pill */}
+              <div
+                className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-mono tabular-nums ${
+                  isHealthy
+                    ? "bg-emerald-500/10 border-emerald-400/35 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.14)]"
+                    : "bg-rose-500/12 border-rose-400/35 text-rose-200"
+                }`}
+              >
+                <span className="relative flex h-2 w-2">
+                  {isHealthy && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                      isHealthy ? "bg-emerald-400" : "bg-rose-400"
+                    }`}
+                  />
+                </span>
+                <span>{isHealthy ? "API LIVE" : health.status.toUpperCase()}</span>
+                {health.latencyMs !== null && (
+                  <span className="text-rose-200/60 border-l border-white/10 pl-1.5">
+                    {health.latencyMs}ms
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {/* Ctrl+K Palette Trigger */}
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                title="Open Command Palette (Ctrl+K)"
+                className="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#120B1C]/85 hover:bg-[#191026] border border-rose-200/15 text-xs font-mono text-rose-200/75 hover:text-white transition-colors cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 text-rose-300" />
+                <span>Jump</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-[#07040C] border border-rose-200/15 text-[10px] text-rose-200/65">
+                  Ctrl+K
+                </kbd>
+              </button>
+
+              {/* PWA Install App Button */}
+              {deferredInstallPrompt && (
+                <button
+                  type="button"
+                  onClick={handleInstallApp}
+                  className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#120B1C]/85 hover:bg-[#191026] border border-rose-200/20 text-xs font-medium text-rose-100 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-rose-300" />
+                  <span>Install App</span>
+                </button>
+              )}
+
+              {/* Segmented Polling Toggle */}
+              <div className="hidden md:inline-flex items-center p-0.5 rounded-xl bg-[#120B1C]/90 border border-rose-200/12">
+                {POLL_OPTIONS.map((opt) => {
+                  const selected = pollInterval === opt.value;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => handlePollChange(opt.value)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer ${
+                        selected
+                          ? "bg-rose-500/25 text-rose-200 border border-rose-400/35"
+                          : "text-rose-200/55 hover:text-rose-100 border border-transparent"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={refreshActiveTab}
+                title="Refresh current view"
+                className="p-2 rounded-xl border border-rose-200/15 bg-[#120B1C] hover:bg-[#1A1028] text-rose-200/80 hover:text-white transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+
+              {/* Run Swarm Tick Primary Button */}
+              <button
+                type="button"
+                onClick={handleRunTick}
+                disabled={tickRunning}
+                className="relative overflow-hidden group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-purple-500 hover:brightness-110 disabled:opacity-80 text-white text-xs font-semibold shadow-[0_0_24px_rgba(244,63,94,0.34)] transition-all cursor-pointer"
+              >
+                {tickRunning ? (
+                  <>
+                    <span className="w-3.5 h-3.5 rounded-full tick-conic-spinner shrink-0" />
+                    <span>Running...</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Run Swarm Tick</span>
+                  </>
+                )}
+              </button>
+
+              {/* Operator Chip + Logout */}
+              <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/12 bg-[#120B1C] text-[11px] font-mono text-rose-200/80">
+                <User className="w-3 h-3 text-rose-300" />
+                <span>{authUsername}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleLogout("home")}
+                title="Sign Out"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/15 bg-[#120B1C] hover:border-rose-400/45 hover:bg-rose-500/12 text-rose-200/80 hover:text-rose-200 text-xs font-medium transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
+            </div>
+          </header>
+        )}
+
+        {/* Active View Content */}
+        <main className={cinemaMode ? "flex-1" : "flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto"}>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {activeTab === "brain" && (
+                <NeuralBrainView
+                  agentsData={agentsData}
+                  overview={overview}
+                  loading={overviewLoading}
+                  tickRunning={tickRunning}
+                  togglingAgent={togglingAgent}
+                  cinemaMode={cinemaMode}
+                  onToggleCinemaMode={() => setCinemaMode((prev) => !prev)}
+                  onRunTick={handleRunTick}
+                  onToggleAgent={handleToggleAgent}
+                  selectedAgentName={selectedAgentName}
+                  onSelectAgent={setSelectedAgentName}
+                />
+              )}
+
+              {activeTab === "overview" && (
+                <CommandCenter
+                  overview={overview}
+                  agentsData={agentsData}
+                  assetsData={assetsData}
+                  findingsData={findingsData}
+                  loading={overviewLoading}
+                  error={overviewError}
+                  togglingAgent={togglingAgent}
+                  tickRunning={tickRunning}
+                  onToggleAgent={handleToggleAgent}
+                  onNavigateTab={handleNavigateTab}
+                  onInspectAgent={handleInspectAgent}
+                  onRetry={loadOverviewAndAgents}
+                />
+              )}
+
+              {activeTab === "assets" && (
+                <AssetsView
+                  data={assetsData}
+                  loading={assetsLoading}
+                  error={assetsError}
+                  page={assetsPage}
+                  initialSearch={assetsInitialSearch}
+                  onClearInitialSearch={() => setAssetsInitialSearch("")}
+                  onPageChange={(nextPage) => setAssetsPage(nextPage)}
+                  onRetry={() => loadAssets(assetsPage)}
+                />
+              )}
+
+              {activeTab === "findings" && (
+                <TriageQueue
+                  data={findingsData}
+                  statusFilter={findingsFilter}
+                  onStatusFilterChange={(st) => setFindingsFilter(st)}
+                  loading={findingsLoading}
+                  error={findingsError}
+                  updatingId={updatingFindingId}
+                  onUpdateStatus={handleUpdateFindingStatus}
+                  onRetry={() => loadFindings(findingsFilter)}
+                />
+              )}
+
+              {activeTab === "reports" && (
+                <ReportStudio
+                  data={reportsData}
+                  loading={reportsLoading}
+                  error={reportsError}
+                  updatingId={updatingReportId}
+                  onUpdateStatus={handleUpdateReportStatus}
+                  onRetry={loadReports}
+                />
+              )}
+
+              {activeTab === "programs" && (
+                <ProgramsView
+                  data={programsData}
+                  loading={programsLoading}
+                  error={programsError}
+                  onRetry={loadPrograms}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+
+      {/* Animated Toast Notification Stack */}
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+        <AnimatePresence>
+          {toasts.map((toast) => (
+            <motion.div
+              key={toast.id}
+              initial={{ opacity: 0, x: 40, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 30, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+              className={`pointer-events-auto rounded-2xl border p-3.5 shadow-2xl backdrop-blur-2xl flex items-start justify-between gap-3 ${
+                toast.type === "error"
+                  ? "bg-[#190B1A]/95 border-rose-400/45 text-rose-100"
+                  : "bg-[#120B1C]/95 border-purple-400/40 text-rose-50"
+              }`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <CheckCircle2
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    toast.type === "error" ? "text-rose-400" : "text-emerald-300"
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold">{toast.title}</p>
+                  {toast.detail && (
+                    <p className="text-[11px] font-mono text-rose-200/70 mt-0.5 break-words">
+                      {toast.detail}
+                    </p>
+                  )}
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="lg:hidden p-1 text-slate-400 hover:text-slate-200 cursor-pointer"
-                aria-label="Close navigation"
+                onClick={() => dismissToast(toast.id)}
+                className="text-rose-200/50 hover:text-white cursor-pointer"
+                aria-label="Dismiss toast"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
-            </div>
-
-            <nav className="flex-1 p-3 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-                      active ? "text-cyan-200" : "text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="activeNavPill"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 rounded-lg bg-gradient-to-r from-cyan-500/18 to-emerald-500/10 border border-cyan-400/35 shadow-[0_0_20px_rgba(6,182,212,0.14)]"
-                      />
-                    )}
-                    <Icon
-                      className={`relative z-10 w-4 h-4 transition-colors ${
-                        active ? "text-cyan-300" : "text-slate-500"
-                      }`}
-                    />
-                    <span className="relative z-10">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="p-4 border-t border-white/[0.07] space-y-2 text-[11px] font-mono text-slate-500">
-              <div className="flex items-center justify-between">
-                <span>POSTURE</span>
-                <span className="text-emerald-400">100% PASSIVE</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>TOPOLOGY</span>
-                <span className="text-slate-300 tabular-nums">4 SQUADS · 16 AGENTS</span>
-              </div>
-            </div>
-          </aside>
-
-          {/* Main Content Shell */}
-          <div className="relative z-10 flex-1 flex flex-col min-w-0">
-            {/* Sticky Frosted Top Status Bar */}
-            <header className="sticky top-0 z-30 bg-[#04060A]/80 backdrop-blur-xl border-b border-white/[0.07] px-4 lg:px-6 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setMobileMenuOpen(true)}
-                    className="lg:hidden p-1.5 rounded-lg border border-white/[0.08] bg-[#0B1018] text-slate-300 cursor-pointer"
-                    aria-label="Open navigation"
-                  >
-                    <Menu className="w-4 h-4" />
-                  </button>
-
-                  <h1 className="text-base font-semibold text-slate-100 tracking-tight">
-                    {activeNav.label}
-                  </h1>
-
-                  {/* Swarm Heartbeat Indicator */}
-                  <div
-                    className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-mono tabular-nums ${
-                      isConnected
-                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.14)]"
-                        : "bg-rose-500/10 border-rose-500/30 text-rose-300 shadow-[0_0_16px_rgba(244,63,94,0.16)]"
-                    }`}
-                  >
-                    <span className="relative flex h-2 w-2">
-                      {isConnected && (
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      )}
-                      <span
-                        className={`relative inline-flex rounded-full h-2 w-2 ${
-                          isConnected ? "bg-emerald-400" : "bg-rose-400"
-                        }`}
-                      />
-                    </span>
-                    <span>{isConnected ? "SWARM HEARTBEAT" : "DB OFFLINE"}</span>
-                    {isConnected && health.latencyMs !== null && (
-                      <span className="border-l border-emerald-500/25 pl-2 text-emerald-400/90">
-                        {health.latencyMs}ms
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {/* Pill-Segmented Polling Control */}
-                  <div className="hidden md:inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-white/[0.08] bg-[#0B1018]/90">
-                    {POLL_OPTIONS.map((opt) => {
-                      const active = pollInterval === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => {
-                            setStoredPollInterval(opt.value);
-                            setPollInterval(opt.value);
-                          }}
-                          className={`relative px-2.5 py-1 rounded-md text-[11px] font-mono tabular-nums transition-colors cursor-pointer ${
-                            active ? "text-cyan-200" : "text-slate-500 hover:text-slate-300"
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="pollingActivePill"
-                              transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                              className="absolute inset-0 rounded-md bg-cyan-500/18 border border-cyan-500/35"
-                            />
-                          )}
-                          <span className="relative z-10">{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.92 }}
-                    onClick={refreshActiveTab}
-                    title="Refresh current view"
-                    className="p-2 rounded-lg border border-white/[0.08] bg-[#0B1018]/90 text-slate-400 hover:text-cyan-300 hover:border-cyan-500/35 transition-colors cursor-pointer"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                  </motion.button>
-
-                  {/* High-Contrast "Run Swarm Tick" Button with Conic Shimmer Border when Running */}
-                  <div className="relative rounded-lg p-[1.5px] overflow-hidden bg-cyan-400/40 shadow-[0_0_20px_rgba(6,182,212,0.18)]">
-                    {tickRunning && (
-                      <span
-                        className="tick-conic-spinner absolute top-1/2 left-1/2 w-[220%] h-[420%] pointer-events-none"
-                        style={{
-                          background:
-                            "conic-gradient(from 0deg, transparent 0deg, #06B6D4 85deg, #10B981 170deg, transparent 250deg)",
-                        }}
-                      />
-                    )}
-                    <motion.button
-                      type="button"
-                      disabled={tickRunning}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={handleRunTick}
-                      className="relative z-10 inline-flex items-center gap-2 px-4 py-1.5 rounded-[6.5px] bg-[#0B1420] hover:bg-[#0F1B2B] text-cyan-100 text-xs font-semibold tracking-wide transition-colors disabled:opacity-90 cursor-pointer"
-                    >
-                      {tickRunning ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-300" />
-                          <span className="font-mono">Running Tick...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="w-3.5 h-3.5 fill-current text-cyan-300" />
-                          <span>Run Swarm Tick</span>
-                        </>
-                      )}
-                    </motion.button>
-                  </div>
-
-                  {/* Operator Badge & Logout */}
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => handleLogout("")}
-                    title={`Signed in as ${authUsername}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/[0.08] bg-[#0B1018]/90 hover:border-rose-500/40 hover:text-rose-300 text-slate-300 text-xs font-mono transition-colors cursor-pointer"
-                  >
-                    <User className="w-3.5 h-3.5 text-cyan-400 hidden sm:inline" />
-                    <span className="hidden sm:inline">{authUsername}</span>
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Logout</span>
-                  </motion.button>
-                </div>
-              </div>
-            </header>
-
-            {/* Main View Area with Crisp Spring + Fade Transitions */}
-            <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeTab}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  {activeTab === "overview" && (
-                    <CommandCenter
-                      overview={overview}
-                      agentsData={agentsData}
-                      loading={overviewLoading}
-                      error={overviewError}
-                      togglingAgent={togglingAgent}
-                      tickRunning={tickRunning}
-                      onToggleAgent={handleToggleAgent}
-                      onRetry={loadOverviewAndAgents}
-                    />
-                  )}
-
-                  {activeTab === "assets" && (
-                    <AssetsView
-                      data={assetsData}
-                      loading={assetsLoading}
-                      error={assetsError}
-                      page={assetsPage}
-                      onPageChange={(nextPage) => setAssetsPage(nextPage)}
-                      onRetry={() => loadAssets(assetsPage)}
-                    />
-                  )}
-
-                  {activeTab === "findings" && (
-                    <TriageQueue
-                      data={findingsData}
-                      statusFilter={findingsFilter}
-                      onStatusFilterChange={(next) => setFindingsFilter(next)}
-                      loading={findingsLoading}
-                      error={findingsError}
-                      updatingId={updatingFindingId}
-                      onUpdateStatus={handleUpdateFindingStatus}
-                      onRetry={() => loadFindings(findingsFilter)}
-                    />
-                  )}
-
-                  {activeTab === "reports" && (
-                    <ReportStudio
-                      data={reportsData}
-                      loading={reportsLoading}
-                      error={reportsError}
-                      updatingId={updatingReportId}
-                      onUpdateStatus={handleUpdateReportStatus}
-                      onRetry={loadReports}
-                    />
-                  )}
-
-                  {activeTab === "programs" && (
-                    <ProgramsView
-                      data={programsData}
-                      loading={programsLoading}
-                      error={programsError}
-                      onRetry={loadPrograms}
-                    />
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </main>
-          </div>
-
-          {/* Floating Glass Toast Stack with Countdown Progress Bar */}
-          <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
-            <AnimatePresence initial={false}>
-              {toasts.map((item) => {
-                const isSuccess = item.type === "success";
-                return (
-                  <motion.div
-                    key={item.id}
-                    layout
-                    initial={{ opacity: 0, y: 18, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, x: 24, scale: 0.95 }}
-                    transition={{ type: "spring", stiffness: 400, damping: 28 }}
-                    className="pointer-events-auto relative overflow-hidden bg-[#0B1018]/92 backdrop-blur-xl border border-white/[0.1] rounded-xl shadow-[0_16px_48px_rgba(0,0,0,0.75)] p-3.5 flex items-start gap-3"
-                  >
-                    {isSuccess ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    ) : (
-                      <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-100">{item.title}</p>
-                      {item.detail && (
-                        <p className="text-[11px] font-mono text-slate-400 mt-0.5 break-words">
-                          {item.detail}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => dismissToast(item.id)}
-                      className="text-slate-500 hover:text-slate-200 transition-colors cursor-pointer"
-                      aria-label="Dismiss notification"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-
-                    <motion.div
-                      initial={{ scaleX: 1 }}
-                      animate={{ scaleX: 0 }}
-                      transition={{ duration: TOAST_TTL_MS / 1000, ease: "linear" }}
-                      style={{ transformOrigin: "left" }}
-                      className={`absolute bottom-0 left-0 right-0 h-[2px] ${
-                        isSuccess
-                          ? "bg-gradient-to-r from-cyan-400 to-emerald-400"
-                          : "bg-rose-500"
-                      }`}
-                    />
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+    </div>
   );
 }

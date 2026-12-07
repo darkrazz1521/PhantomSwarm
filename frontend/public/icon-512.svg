@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="wingGradL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="50%" stop-color="#C084FC" />
+      <stop offset="100%" stop-color="#F43F5E" />
+    </linearGradient>
+    <linearGradient id="wingGradR" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EC4899" />
+      <stop offset="50%" stop-color="#C084FC" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#07040C" />
+  <circle cx="256" cy="256" r="196" fill="none" stroke="rgba(251, 113, 133, 0.25)" stroke-width="3" stroke-dasharray="14 14" />
+  <circle cx="256" cy="256" r="150" fill="none" stroke="rgba(192, 132, 252, 0.2)" stroke-width="2" />
+  <path d="M256 244 C192 116, 64 100, 92 228 C108 298, 198 282, 256 260 Z" fill="url(#wingGradL)" fill-opacity="0.88" />
+  <path d="M256 272 C198 294, 116 336, 138 406 C164 438, 228 384, 256 304 Z" fill="url(#wingGradL)" fill-opacity="0.72" />
+  <path d="M256 244 C320 116, 448 100, 420 228 C404 298, 314 282, 256 260 Z" fill="url(#wingGradR)" fill-opacity="0.88" />
+  <path d="M256 272 C314 294, 396 336, 374 406 C348 438, 284 384, 256 304 Z" fill="url(#wingGradR)" fill-opacity="0.72" />
+  <polygon points="256,162 276,256 256,356 236,256" fill="#FDF2F8" />
+</svg>
