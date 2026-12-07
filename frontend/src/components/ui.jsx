@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, KeyRound, Loader2, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Loader2, ShieldAlert } from "lucide-react";
 
 const STATUS_STYLES = {
   success: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
@@ -107,7 +107,7 @@ export function EmptyState({ title, description, icon: Icon = ShieldAlert, actio
   );
 }
 
-export function ErrorBanner({ error, onOpenKeyModal, onRetry }) {
+export function ErrorBanner({ error, onRetry }) {
   if (!error) return null;
   const isAuth = Boolean(error.isAuthError || error.status === 401 || error.status === 403);
   return (
@@ -116,22 +116,12 @@ export function ErrorBanner({ error, onOpenKeyModal, onRetry }) {
         <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
         <div>
           <p className="font-medium text-rose-300">
-            {isAuth ? "Operator Authorization Required" : "Telemetry Request Failed"}
+            {isAuth ? "Session Expired or Unauthorized" : "Telemetry Request Failed"}
           </p>
           <p className="text-xs text-rose-200/80 font-mono mt-0.5">{error.message}</p>
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {isAuth && onOpenKeyModal && (
-          <button
-            type="button"
-            onClick={onOpenKeyModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-medium transition-colors cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            Set Operator Key
-          </button>
-        )}
         {onRetry && (
           <button
             type="button"

@@ -2,29 +2,31 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   CheckCircle2,
+  Clock,
   FileText,
   Layers,
-  Lock,
+  LogOut,
   Menu,
   Play,
   Radar,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Unlock,
+  User,
   X,
 } from "lucide-react";
 import {
   api,
-  clearOperatorKey,
-  getOperatorKey,
+  clearAuthToken,
+  getAuthToken,
   getStoredPollInterval,
-  setOperatorKey,
+  getStoredUsername,
   setStoredPollInterval,
+  setUnauthorizedHandler,
 } from "./api";
 import AssetsView from "./components/AssetsView";
 import CommandCenter from "./components/CommandCenter";
-import OperatorKeyModal from "./components/OperatorKeyModal";
+import LoginPage from "./components/LoginPage";
 import ProgramsView from "./components/ProgramsView";
 import ReportStudio from "./components/ReportStudio";
 import TriageQueue from "./components/TriageQueue";
@@ -39,13 +41,13 @@ const NAV_ITEMS = [
 ];
 
 export default function App() {
+  const [authToken, setAuthTokenState] = useState(() => getAuthToken());
+  const [authUsername, setAuthUsername] = useState(() => getStoredUsername());
+  const [loginNotice, setLoginNotice] = useState("");
+
   const [activeTab, setActiveTab] = useState("overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // Operator auth & polling settings
-  const [operatorKey, setOperatorKeyState] = useState(() => getOperatorKey());
   const [pollInterval, setPollInterval] = useState(() => getStoredPollInterval());
-  const [keyModalOpen, setKeyModalOpen] = useState(false);
 
   // System health & tick state
   const [health, setHealth] = useState({ status: "checking", db: "unknown" });
@@ -78,6 +80,39 @@ export default function App() {
   const [programsData, setProgramsData] = useState(null);
   const [programsLoading, setProgramsLoading] = useState(false);
   const [programsError, setProgramsError] = useState(null);
+
+  const resetDashboardState = useCallback(() => {
+    setOverview(null);
+    setAgentsData(null);
+    setAssetsData(null);
+    setFindingsData(null);
+    setReportsData(null);
+    setProgramsData(null);
+    setOverviewError(null);
+    setAssetsError(null);
+    setFindingsError(null);
+    setReportsError(null);
+    setProgramsError(null);
+    setToast(null);
+  }, []);
+
+  const handleLogout = useCallback(
+    (noticeMsg = "") => {
+      clearAuthToken();
+      setAuthTokenState("");
+      setAuthUsername("admin");
+      setLoginNotice(noticeMsg);
+      resetDashboardState();
+    },
+    [resetDashboardState],
+  );
+
+  useEffect(() => {
+    setUnauthorizedHandler((detail) => {
+      handleLogout(detail || "Session expired. Please sign in again.");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout]);
 
   const showToast = useCallback((type, title, detail = "") => {
     setToast({ id: Date.now(), type, title, detail });
@@ -112,31 +147,37 @@ export default function App() {
     }
   }, []);
 
-  const loadAssets = useCallback(async (page = assetsPage) => {
-    setAssetsLoading(true);
-    setAssetsError(null);
-    try {
-      const res = await api.fetchAssets(page, 50);
-      setAssetsData(res);
-    } catch (err) {
-      setAssetsError(err);
-    } finally {
-      setAssetsLoading(false);
-    }
-  }, [assetsPage]);
+  const loadAssets = useCallback(
+    async (page = assetsPage) => {
+      setAssetsLoading(true);
+      setAssetsError(null);
+      try {
+        const res = await api.fetchAssets(page, 50);
+        setAssetsData(res);
+      } catch (err) {
+        setAssetsError(err);
+      } finally {
+        setAssetsLoading(false);
+      }
+    },
+    [assetsPage],
+  );
 
-  const loadFindings = useCallback(async (status = findingsFilter) => {
-    setFindingsLoading(true);
-    setFindingsError(null);
-    try {
-      const res = await api.fetchFindings(status, 1, 50);
-      setFindingsData(res);
-    } catch (err) {
-      setFindingsError(err);
-    } finally {
-      setFindingsLoading(false);
-    }
-  }, [findingsFilter]);
+  const loadFindings = useCallback(
+    async (status = findingsFilter) => {
+      setFindingsLoading(true);
+      setFindingsError(null);
+      try {
+        const res = await api.fetchFindings(status, 1, 50);
+        setFindingsData(res);
+      } catch (err) {
+        setFindingsError(err);
+      } finally {
+        setFindingsLoading(false);
+      }
+    },
+    [findingsFilter],
+  );
 
   const loadReports = useCallback(async () => {
     setReportsLoading(true);
@@ -165,6 +206,7 @@ export default function App() {
   }, []);
 
   const refreshActiveTab = useCallback(() => {
+    if (!authToken) return undefined;
     loadHealth();
     if (activeTab === "overview") return loadOverviewAndAgents();
     if (activeTab === "assets") return loadAssets(assetsPage);
@@ -173,6 +215,7 @@ export default function App() {
     if (activeTab === "programs") return loadPrograms();
     return undefined;
   }, [
+    authToken,
     activeTab,
     assetsPage,
     findingsFilter,
@@ -189,25 +232,12 @@ export default function App() {
   }, [refreshActiveTab]);
 
   useEffect(() => {
-    if (!pollInterval) return undefined;
+    if (!authToken || !pollInterval) return undefined;
     const id = setInterval(() => {
       refreshActiveTab();
     }, pollInterval);
     return () => clearInterval(id);
-  }, [pollInterval, refreshActiveTab]);
-
-  const handleAuthOrError = useCallback(
-    (err, setViewError) => {
-      if (setViewError) setViewError(err);
-      if (err?.isAuthError) {
-        showToast("auth", "Operator Key Required", err.message);
-        setKeyModalOpen(true);
-      } else {
-        showToast("error", "Operation Failed", err?.message || "Unexpected error");
-      }
-    },
-    [showToast],
-  );
+  }, [authToken, pollInterval, refreshActiveTab]);
 
   const handleRunTick = async () => {
     if (tickRunning) return;
@@ -234,7 +264,9 @@ export default function App() {
         activeTab === "programs" ? loadPrograms() : Promise.resolve(),
       ]);
     } catch (err) {
-      handleAuthOrError(err, activeTab === "overview" ? setOverviewError : null);
+      if (!err?.isAuthError) {
+        showToast("error", "Swarm Tick Failed", err?.message || "Unexpected error");
+      }
     } finally {
       setTickRunning(false);
     }
@@ -251,7 +283,10 @@ export default function App() {
         "Updated swarm_config in MongoDB.",
       );
     } catch (err) {
-      handleAuthOrError(err, setOverviewError);
+      if (!err?.isAuthError) {
+        setOverviewError(err);
+        showToast("error", "Toggle Failed", err?.message || "Unexpected error");
+      }
     } finally {
       setTogglingAgent(null);
     }
@@ -264,7 +299,10 @@ export default function App() {
       await Promise.all([loadFindings(findingsFilter), loadOverviewAndAgents()]);
       showToast("success", "Finding Updated", `Status changed to ${status}.`);
     } catch (err) {
-      handleAuthOrError(err, setFindingsError);
+      if (!err?.isAuthError) {
+        setFindingsError(err);
+        showToast("error", "Update Failed", err?.message || "Unexpected error");
+      }
     } finally {
       setUpdatingFindingId(null);
     }
@@ -277,11 +315,27 @@ export default function App() {
       await loadReports();
       showToast("success", "Report Status Updated", `Report marked as ${status}.`);
     } catch (err) {
-      handleAuthOrError(err, setReportsError);
+      if (!err?.isAuthError) {
+        setReportsError(err);
+        showToast("error", "Update Failed", err?.message || "Unexpected error");
+      }
     } finally {
       setUpdatingReportId(null);
     }
   };
+
+  if (!authToken) {
+    return (
+      <LoginPage
+        notice={loginNotice}
+        onLoginSuccess={(res) => {
+          setLoginNotice("");
+          setAuthTokenState(res.access_token);
+          setAuthUsername(res.username || "admin");
+        }}
+      />
+    );
+  }
 
   const activeNav = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
   const isConnected = health.db === "connected";
@@ -399,6 +453,24 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2">
+              <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#1E293B] bg-[#0D131C] text-xs font-mono text-slate-400">
+                <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                <select
+                  aria-label="Auto-refresh interval"
+                  value={pollInterval}
+                  onChange={(e) => {
+                    const nextMs = Number(e.target.value);
+                    setStoredPollInterval(nextMs);
+                    setPollInterval(nextMs);
+                  }}
+                  className="bg-transparent text-xs font-mono text-slate-200 focus:outline-none cursor-pointer"
+                >
+                  <option value={0} className="bg-[#0D131C]">Poll: Off</option>
+                  <option value={30000} className="bg-[#0D131C]">Poll: 30s</option>
+                  <option value={60000} className="bg-[#0D131C]">Poll: 60s</option>
+                </select>
+              </div>
+
               <button
                 type="button"
                 onClick={refreshActiveTab}
@@ -406,33 +478,6 @@ export default function App() {
                 className="p-2 rounded-lg border border-[#1E293B] bg-[#0D131C] text-slate-400 hover:text-cyan-300 hover:border-slate-700 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setKeyModalOpen(true)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono transition-colors cursor-pointer ${
-                  operatorKey
-                    ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20"
-                    : "bg-amber-500/10 border-amber-500/35 text-amber-300 hover:bg-amber-500/20"
-                }`}
-              >
-                {operatorKey ? (
-                  <>
-                    <Unlock className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Operator Unlocked</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Set Operator Key</span>
-                  </>
-                )}
-                {pollInterval > 0 && (
-                  <span className="ml-1 px-1.5 py-0.2 rounded bg-slate-900/80 text-[10px] text-cyan-300">
-                    {pollInterval / 1000}s
-                  </span>
-                )}
               </button>
 
               <button
@@ -453,6 +498,18 @@ export default function App() {
                   </>
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => handleLogout("")}
+                title={`Signed in as ${authUsername}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#1E293B] bg-[#0D131C] hover:border-rose-500/40 hover:text-rose-300 text-slate-300 text-xs font-mono transition-colors cursor-pointer"
+              >
+                <User className="w-3.5 h-3.5 text-cyan-400 hidden sm:inline" />
+                <span className="hidden sm:inline">{authUsername}</span>
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Logout</span>
+              </button>
             </div>
           </div>
         </header>
@@ -468,7 +525,6 @@ export default function App() {
               togglingAgent={togglingAgent}
               onToggleAgent={handleToggleAgent}
               onRetry={loadOverviewAndAgents}
-              onOpenKeyModal={() => setKeyModalOpen(true)}
             />
           )}
 
@@ -480,7 +536,6 @@ export default function App() {
               page={assetsPage}
               onPageChange={(nextPage) => setAssetsPage(nextPage)}
               onRetry={() => loadAssets(assetsPage)}
-              onOpenKeyModal={() => setKeyModalOpen(true)}
             />
           )}
 
@@ -494,7 +549,6 @@ export default function App() {
               updatingId={updatingFindingId}
               onUpdateStatus={handleUpdateFindingStatus}
               onRetry={() => loadFindings(findingsFilter)}
-              onOpenKeyModal={() => setKeyModalOpen(true)}
             />
           )}
 
@@ -506,7 +560,6 @@ export default function App() {
               updatingId={updatingReportId}
               onUpdateStatus={handleUpdateReportStatus}
               onRetry={loadReports}
-              onOpenKeyModal={() => setKeyModalOpen(true)}
             />
           )}
 
@@ -516,33 +569,10 @@ export default function App() {
               loading={programsLoading}
               error={programsError}
               onRetry={loadPrograms}
-              onOpenKeyModal={() => setKeyModalOpen(true)}
             />
           )}
         </main>
       </div>
-
-      {/* Operator Key & Polling Modal */}
-      <OperatorKeyModal
-        isOpen={keyModalOpen}
-        onClose={() => setKeyModalOpen(false)}
-        currentKey={operatorKey}
-        pollInterval={pollInterval}
-        onSave={(newKey) => {
-          setOperatorKey(newKey);
-          setOperatorKeyState(getOperatorKey());
-          showToast("success", "Operator Settings Saved", "X-Cron-Secret updated in localStorage.");
-        }}
-        onClear={() => {
-          clearOperatorKey();
-          setOperatorKeyState("");
-          showToast("success", "Operator Key Cleared", "Control mutations will require a key.");
-        }}
-        onPollIntervalChange={(nextMs) => {
-          setStoredPollInterval(nextMs);
-          setPollInterval(nextMs);
-        }}
-      />
 
       {/* Toast Notification */}
       {toast && (

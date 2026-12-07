@@ -32,17 +32,18 @@ Each `/api/tick` executes Squad 1 -> Squad 2 -> Squad 3 -> Squad 4 (all 16 agent
 
 ## API Endpoints
 
-- `GET /api/health` — Checks MongoDB connectivity (`{"status": "ok", "db": "connected"}`).
-- `POST /api/tick` — Protected by `X-Cron-Secret`; runs Squad 1 -> 2 -> 3 -> 4 sequentially.
-- `GET /api/overview` — Returns counts (`programs_count`, `total_assets`, `new_assets`, `in_scope_domains_count`, `cves_count`, `raw_findings_count`, `triaged_findings_count`, `reports_count`, `active_agents_count`, `total_agents_count`) and the last 20 `agent_logs`.
-- `GET /api/programs` — Paginated tracked bounty programs with `domain_count`.
-- `GET /api/assets` — Paginated assets (`?page=1&limit=50`, ordered newest-first).
-- `GET /api/findings` — Paginated findings filterable by `status` (`raw | triaged | dismissed | verified`).
-- `PATCH /api/findings/{finding_id}` — Protected by `X-Cron-Secret`; updates finding `status` (`triaged | dismissed | verified`).
-- `GET /api/reports` & `GET /api/reports/{report_id}` — List and view Markdown report drafts (`?status=draft|reviewed|submitted`).
-- `PATCH /api/reports/{report_id}` — Protected by `X-Cron-Secret`; updates report `status` (`draft | reviewed | submitted`).
-- `GET /api/agents` — Returns all 16 agents grouped by squad with enabled/disabled state and latest run metadata.
-- `PATCH /api/agents/{agent_name}` — Protected by `X-Cron-Secret`; enables/disables an agent in `swarm_state`.
+- `GET /api/health` — Public healthcheck (`{"status": "ok", "db": "connected"}`).
+- `POST /api/auth/login` — Public login endpoint (`{"username", "password"}`) returning an HS256 JWT (`{"access_token", "token_type", "username"}`).
+- `POST /api/tick` — Accepts either `Authorization: Bearer <token>` or `X-Cron-Secret`; runs Squad 1 -> 2 -> 3 -> 4 sequentially.
+- `GET /api/overview` — Bearer-protected counts (`programs_count`, `total_assets`, `new_assets`, `in_scope_domains_count`, `cves_count`, `raw_findings_count`, `triaged_findings_count`, `reports_count`, `active_agents_count`, `total_agents_count`) and the last 20 `agent_logs`.
+- `GET /api/programs` — Bearer-protected paginated tracked bounty programs with `domain_count`.
+- `GET /api/assets` — Bearer-protected paginated assets (`?page=1&limit=50`, ordered newest-first).
+- `GET /api/findings` — Bearer-protected paginated findings filterable by `status` (`raw | triaged | dismissed | verified`).
+- `PATCH /api/findings/{finding_id}` — Bearer-protected; updates finding `status` (`triaged | dismissed | verified`).
+- `GET /api/reports` & `GET /api/reports/{report_id}` — Bearer-protected Markdown report drafts (`?status=draft|reviewed|submitted`).
+- `PATCH /api/reports/{report_id}` — Bearer-protected; updates report `status` (`draft | reviewed | submitted`).
+- `GET /api/agents` — Bearer-protected list of all 16 agents grouped by squad with enabled/disabled state and latest run metadata.
+- `PATCH /api/agents/{agent_name}` — Bearer-protected; enables/disables an agent in `swarm_state`.
 
 ## Project Structure
 
@@ -60,7 +61,7 @@ python -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
 cp .env.example .env
-# Edit backend/.env with MONGO_URI, CRON_SECRET, and optional LLM_API_KEY / Telegram credentials
+# Edit backend/.env with MONGO_URI, CRON_SECRET, ADMIN_USERNAME, ADMIN_PASSWORD, and optional LLM_API_KEY / Telegram credentials
 python -m uvicorn app.main:app --reload
 ```
 

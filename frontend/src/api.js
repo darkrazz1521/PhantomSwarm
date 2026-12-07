@@ -2,8 +2,15 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/+$/, "");
 
-export const OPERATOR_KEY_STORAGE = "phantomswarm_operator_key";
+export const TOKEN_STORAGE = "phantomswarm_token";
+export const USERNAME_STORAGE = "phantomswarm_username";
 export const POLL_INTERVAL_STORAGE = "phantomswarm_poll_interval";
+
+let unauthorizedCallback = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedCallback = typeof handler === "function" ? handler : null;
+}
 
 export class ApiError extends Error {
   constructor(message, status, detail = null) {
@@ -15,30 +22,41 @@ export class ApiError extends Error {
   }
 }
 
-export function getOperatorKey() {
+export function getAuthToken() {
   try {
-    return localStorage.getItem(OPERATOR_KEY_STORAGE) || "";
+    return localStorage.getItem(TOKEN_STORAGE) || "";
   } catch {
     return "";
   }
 }
 
-export function setOperatorKey(key) {
+export function getStoredUsername() {
   try {
-    const trimmed = (key || "").trim();
-    if (trimmed) {
-      localStorage.setItem(OPERATOR_KEY_STORAGE, trimmed);
+    return localStorage.getItem(USERNAME_STORAGE) || "admin";
+  } catch {
+    return "admin";
+  }
+}
+
+export function setAuthToken(token, username = "admin") {
+  try {
+    const cleaned = (token || "").trim();
+    if (cleaned) {
+      localStorage.setItem(TOKEN_STORAGE, cleaned);
+      localStorage.setItem(USERNAME_STORAGE, (username || "admin").trim() || "admin");
     } else {
-      localStorage.removeItem(OPERATOR_KEY_STORAGE);
+      localStorage.removeItem(TOKEN_STORAGE);
+      localStorage.removeItem(USERNAME_STORAGE);
     }
   } catch {
     // Ignore storage quota / privacy mode errors
   }
 }
 
-export function clearOperatorKey() {
+export function clearAuthToken() {
   try {
-    localStorage.removeItem(OPERATOR_KEY_STORAGE);
+    localStorage.removeItem(TOKEN_STORAGE);
+    localStorage.removeItem(USERNAME_STORAGE);
   } catch {
     // Ignore storage errors
   }
@@ -62,25 +80,26 @@ export function setStoredPollInterval(ms) {
 }
 
 async function request(path, options = {}) {
-  const method = (options.method || "GET").toUpperCase();
-  const headers = new Headers(options.headers || {});
+  const { skipAuth = false, ...fetchOptions } = options;
+  const method = (fetchOptions.method || "GET").toUpperCase();
+  const headers = new Headers(fetchOptions.headers || {});
   headers.set("Accept", "application/json");
 
-  if (options.body !== undefined && !headers.has("Content-Type")) {
+  if (fetchOptions.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  if (method === "POST" || method === "PATCH") {
-    const key = getOperatorKey();
-    if (key) {
-      headers.set("X-Cron-Secret", key);
+  if (!skipAuth) {
+    const token = getAuthToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
     }
   }
 
   let response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
+      ...fetchOptions,
       method,
       headers,
     });
@@ -103,18 +122,26 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     const detail = payload?.detail || payload?.message || response.statusText || "Request failed";
-    const msg =
-      response.status === 401 || response.status === 403
-        ? "Operator Key missing or invalid (401/403). Please set your X-Cron-Secret."
-        : detail;
-    throw new ApiError(msg, response.status, detail);
+    if (response.status === 401 && !skipAuth) {
+      clearAuthToken();
+      if (unauthorizedCallback) {
+        unauthorizedCallback(detail);
+      }
+    }
+    throw new ApiError(detail, response.status, detail);
   }
 
   return payload;
 }
 
 export const api = {
-  fetchHealth: () => request("/api/health"),
+  login: (username, password) =>
+    request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+      skipAuth: true,
+    }),
+  fetchHealth: () => request("/api/health", { skipAuth: true }),
   fetchOverview: () => request("/api/overview"),
   triggerTick: () => request("/api/tick", { method: "POST" }),
   fetchAgents: () => request("/api/agents"),

@@ -19,7 +19,6 @@ export default function ReportStudio({
   updatingId,
   onUpdateStatus,
   onRetry,
-  onOpenKeyModal,
 }) {
   const items = data?.items || [];
   const [selectedId, setSelectedId] = useState(null);
@@ -59,7 +58,7 @@ export default function ReportStudio({
 
   return (
     <div className="space-y-4">
-      <ErrorBanner error={error} onOpenKeyModal={onOpenKeyModal} onRetry={onRetry} />
+      <ErrorBanner error={error} onRetry={onRetry} />
 
       {items.length === 0 ? (
         <EmptyState

@@ -33,7 +33,6 @@ export default function AssetsView({
   page,
   onPageChange,
   onRetry,
-  onOpenKeyModal,
 }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -61,7 +60,7 @@ export default function AssetsView({
 
   return (
     <div className="space-y-4">
-      <ErrorBanner error={error} onOpenKeyModal={onOpenKeyModal} onRetry={onRetry} />
+      <ErrorBanner error={error} onRetry={onRetry} />
 
       {/* Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0D131C] border border-[#1E293B] rounded-xl p-3">

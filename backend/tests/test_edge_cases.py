@@ -12,6 +12,7 @@ from bson import ObjectId
 
 from app.agents.asset_deduplicator import AssetDeduplicatorAgent
 from app.agents.subdomain_collector import SubdomainCollectorAgent
+from app.auth import create_access_token
 from app.config import Settings
 from app.main import app, get_runtime_settings
 from tests.fakes import FakeMongoDatabase
@@ -141,8 +142,15 @@ async def test_api_tick_unconfigured_secret_and_lock_and_overview_limit() -> Non
                 )
                 assert resp_409.status_code == 409
 
-            # 3. Overview caps agent_logs at 20 sorted newest-first.
-            ov = await api_client.get("/api/overview")
+            # 3. Overview rejects unauthenticated and caps agent_logs at 20 sorted newest-first.
+            ov_unauth = await api_client.get("/api/overview")
+            assert ov_unauth.status_code == 401
+
+            jwt_token = create_access_token("admin", "valid-secret", expire_hours=1)
+            ov = await api_client.get(
+                "/api/overview",
+                headers={"Authorization": f"Bearer {jwt_token}"},
+            )
             assert ov.status_code == 200
             logs = ov.json()["agent_logs"]
             assert len(logs) == 20

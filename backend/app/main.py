@@ -16,6 +16,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.auth import (
+    create_access_token,
+    verify_access_token,
+    verify_admin_credentials,
+)
 from app.config import Settings, get_settings
 from app.db import close_db, connect_db, get_db, ping_db
 from app.orchestrator import (
@@ -77,6 +82,11 @@ app.add_middleware(
 )
 
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
 class ReportStatusUpdate(BaseModel):
     status: Literal["draft", "reviewed", "submitted"]
 
@@ -102,22 +112,75 @@ def get_runtime_settings() -> Settings:
     return get_settings()
 
 
-def verify_cron_secret(
-    x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"),
+def _extract_bearer_token(authorization: str | None) -> str | None:
+    if not authorization or not isinstance(authorization, str):
+        return None
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    token = parts[1].strip()
+    return token or None
+
+
+def verify_bearer_token(
+    authorization: str | None = Header(default=None, alias="Authorization"),
     settings: Settings = Depends(get_runtime_settings),
-) -> None:
-    """Validate X-Cron-Secret header against configured CRON_SECRET."""
+) -> str:
+    """Validate Authorization: Bearer <jwt> for dashboard routes."""
     if not settings.CRON_SECRET:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="CRON_SECRET is not configured",
         )
 
-    if not x_cron_secret or not hmac.compare_digest(x_cron_secret, settings.CRON_SECRET):
+    token = _extract_bearer_token(authorization)
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing X-Cron-Secret header",
+            detail="Missing or invalid Bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
+
+    try:
+        payload = verify_access_token(token, settings.CRON_SECRET)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid or expired token: {exc}",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    return str(payload["sub"])
+
+
+def verify_tick_auth(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"),
+    settings: Settings = Depends(get_runtime_settings),
+) -> str:
+    """Allow POST /api/tick via either dashboard Bearer JWT or GitHub Actions X-Cron-Secret."""
+    if not settings.CRON_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="CRON_SECRET is not configured",
+        )
+
+    token = _extract_bearer_token(authorization)
+    if token:
+        try:
+            payload = verify_access_token(token, settings.CRON_SECRET)
+            return f"bearer:{payload['sub']}"
+        except ValueError:
+            pass
+
+    if x_cron_secret and hmac.compare_digest(x_cron_secret, settings.CRON_SECRET):
+        return "cron"
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Valid Bearer token or X-Cron-Secret header required",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 def _serialize_doc(doc: dict[str, Any]) -> dict[str, Any]:
@@ -160,7 +223,37 @@ async def health_check(db: Any = Depends(get_database)) -> JSONResponse:
     )
 
 
-@app.post("/api/tick", dependencies=[Depends(verify_cron_secret)])
+@app.post("/api/auth/login")
+async def login(
+    body: LoginRequest,
+    settings: Settings = Depends(get_runtime_settings),
+) -> dict[str, str]:
+    """Authenticate single-admin user and return a signed HS256 JWT."""
+    if not settings.CRON_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="CRON_SECRET is not configured",
+        )
+
+    if not verify_admin_credentials(body.username, body.password, settings):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password",
+        )
+
+    token = create_access_token(
+        username=settings.ADMIN_USERNAME,
+        secret=settings.CRON_SECRET,
+        expire_hours=settings.JWT_EXPIRE_HOURS,
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "username": settings.ADMIN_USERNAME,
+    }
+
+
+@app.post("/api/tick", dependencies=[Depends(verify_tick_auth)])
 async def trigger_tick(
     request: Request,
     db: Any = Depends(get_database),
@@ -186,7 +279,7 @@ async def trigger_tick(
     return JSONResponse(status_code=status.HTTP_200_OK, content=jsonable_encoder(summary))
 
 
-@app.get("/api/programs")
+@app.get("/api/programs", dependencies=[Depends(verify_bearer_token)])
 async def list_programs(
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=50, ge=1, le=100),
@@ -232,7 +325,7 @@ async def list_programs(
     }
 
 
-@app.get("/api/assets")
+@app.get("/api/assets", dependencies=[Depends(verify_bearer_token)])
 async def list_assets(
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=50, ge=1, le=100),
@@ -258,7 +351,7 @@ async def list_assets(
     }
 
 
-@app.get("/api/findings")
+@app.get("/api/findings", dependencies=[Depends(verify_bearer_token)])
 async def list_findings(
     status_filter: Literal["raw", "triaged", "dismissed", "verified"] | None = Query(
         default=None,
@@ -292,7 +385,7 @@ async def list_findings(
     }
 
 
-@app.patch("/api/findings/{finding_id}", dependencies=[Depends(verify_cron_secret)])
+@app.patch("/api/findings/{finding_id}", dependencies=[Depends(verify_bearer_token)])
 async def update_finding_status(
     finding_id: str,
     body: FindingStatusUpdate,
@@ -312,7 +405,7 @@ async def update_finding_status(
     return _serialize_doc(updated[0])
 
 
-@app.get("/api/reports")
+@app.get("/api/reports", dependencies=[Depends(verify_bearer_token)])
 async def list_reports(
     status_filter: Literal["draft", "reviewed", "submitted"] | None = Query(
         default=None,
@@ -346,7 +439,7 @@ async def list_reports(
     }
 
 
-@app.get("/api/reports/{report_id}")
+@app.get("/api/reports/{report_id}", dependencies=[Depends(verify_bearer_token)])
 async def get_report(
     report_id: str,
     db: Any = Depends(get_database),
@@ -358,7 +451,7 @@ async def get_report(
     return _serialize_doc(docs[0])
 
 
-@app.patch("/api/reports/{report_id}", dependencies=[Depends(verify_cron_secret)])
+@app.patch("/api/reports/{report_id}", dependencies=[Depends(verify_bearer_token)])
 async def update_report_status(
     report_id: str,
     body: ReportStatusUpdate,
@@ -378,7 +471,7 @@ async def update_report_status(
     return _serialize_doc(updated[0])
 
 
-@app.get("/api/agents")
+@app.get("/api/agents", dependencies=[Depends(verify_bearer_token)])
 async def list_agents(db: Any = Depends(get_database)) -> dict[str, Any]:
     """Return all 16 agents grouped by squad with enabled state and latest run metadata."""
     disabled_list, recent_logs = await asyncio.gather(
@@ -421,7 +514,7 @@ async def list_agents(db: Any = Depends(get_database)) -> dict[str, Any]:
     }
 
 
-@app.patch("/api/agents/{agent_name}", dependencies=[Depends(verify_cron_secret)])
+@app.patch("/api/agents/{agent_name}", dependencies=[Depends(verify_bearer_token)])
 async def toggle_agent(
     agent_name: str,
     body: AgentToggleUpdate,
@@ -457,7 +550,7 @@ async def toggle_agent(
     }
 
 
-@app.get("/api/overview")
+@app.get("/api/overview", dependencies=[Depends(verify_bearer_token)])
 async def get_overview(db: Any = Depends(get_database)) -> dict[str, Any]:
     """Return high-level counts and the last 20 agent execution logs."""
     (

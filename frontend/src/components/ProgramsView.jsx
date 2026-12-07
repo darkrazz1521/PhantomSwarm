@@ -7,7 +7,7 @@ function safeExternalUrl(raw) {
   return /^https?:\/\//i.test(raw.trim()) ? raw.trim() : null;
 }
 
-export default function ProgramsView({ data, loading, error, onRetry, onOpenKeyModal }) {
+export default function ProgramsView({ data, loading, error, onRetry }) {
   const [searchTerm, setSearchTerm] = useState("");
   const items = data?.items || [];
 
@@ -28,7 +28,7 @@ export default function ProgramsView({ data, loading, error, onRetry, onOpenKeyM
 
   return (
     <div className="space-y-4">
-      <ErrorBanner error={error} onOpenKeyModal={onOpenKeyModal} onRetry={onRetry} />
+      <ErrorBanner error={error} onRetry={onRetry} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0D131C] border border-[#1E293B] rounded-xl p-3">
         <div className="relative flex-1 min-w-[220px] max-w-md">

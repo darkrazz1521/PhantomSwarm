@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     MONGO_URI: str = ""
     MONGO_DB_NAME: str = "phantomswarm"
     CRON_SECRET: str = ""
+    ADMIN_USERNAME: str = "admin"
+    ADMIN_PASSWORD: str = ""
+    JWT_EXPIRE_HOURS: int = 168
 
     HACKERONE_TARGETS_URL: str = (
         "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/main/data/hackerone_data.json"

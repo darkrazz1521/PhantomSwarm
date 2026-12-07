@@ -26,7 +26,6 @@ export default function TriageQueue({
   updatingId,
   onUpdateStatus,
   onRetry,
-  onOpenKeyModal,
 }) {
   const [expandedEvidence, setExpandedEvidence] = useState({});
   const items = data?.items || [];
@@ -41,7 +40,7 @@ export default function TriageQueue({
 
   return (
     <div className="space-y-4">
-      <ErrorBanner error={error} onOpenKeyModal={onOpenKeyModal} onRetry={onRetry} />
+      <ErrorBanner error={error} onRetry={onRetry} />
 
       {/* Filter Pills */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0D131C] border border-[#1E293B] rounded-xl p-3">
