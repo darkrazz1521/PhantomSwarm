@@ -89,32 +89,161 @@ export function ButterflyEmblem({ className = "w-6 h-6" }) {
 
 export function AtmosphericBackdrop() {
   return (
-    <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-      <div className="absolute inset-0 bg-[#07040C]" />
-      <div className="absolute inset-0 velvet-dot-grid opacity-55" />
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#06030B]"
+    >
       <div
-        className="aurora-rose absolute -top-40 -left-32 w-[600px] h-[600px] rounded-full blur-3xl"
+        className="aurora-rose absolute -top-44 -left-32 w-[620px] h-[620px] rounded-full blur-3xl"
         style={{
           background:
-            "radial-gradient(circle, rgba(244, 63, 94, 0.16) 0%, rgba(251, 113, 133, 0.05) 45%, transparent 74%)",
+            "radial-gradient(circle, rgba(244, 63, 94, 0.13) 0%, rgba(251, 113, 133, 0.04) 44%, transparent 72%)",
         }}
       />
       <div
-        className="aurora-orchid absolute -top-32 right-[-10%] w-[620px] h-[620px] rounded-full blur-3xl"
+        className="aurora-orchid absolute -top-32 right-[-12%] w-[640px] h-[640px] rounded-full blur-3xl"
         style={{
           background:
-            "radial-gradient(circle, rgba(192, 132, 252, 0.15) 0%, rgba(236, 72, 153, 0.05) 45%, transparent 74%)",
+            "radial-gradient(circle, rgba(192, 132, 252, 0.12) 0%, rgba(236, 72, 153, 0.04) 44%, transparent 72%)",
         }}
       />
       <div
-        className="aurora-morpho absolute bottom-[-18%] left-[25%] w-[680px] h-[520px] rounded-full blur-3xl"
+        className="aurora-morpho absolute bottom-[-20%] left-[22%] w-[680px] h-[540px] rounded-full blur-3xl"
         style={{
           background:
-            "radial-gradient(circle, rgba(56, 189, 248, 0.11) 0%, rgba(236, 72, 153, 0.05) 48%, transparent 75%)",
+            "radial-gradient(circle, rgba(56, 189, 248, 0.09) 0%, rgba(236, 72, 153, 0.04) 46%, transparent 74%)",
         }}
       />
-      <div className="absolute inset-0 obsidian-noise" />
     </div>
+  );
+}
+
+const staggerListVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.03 },
+  },
+};
+
+export function StaggerList({ children, className = "", ...props }) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <motion.div
+      variants={prefersReduced ? undefined : staggerListVariants}
+      initial={prefersReduced ? false : "hidden"}
+      animate="visible"
+      className={className}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function EditorialRow({
+  children,
+  className = "",
+  onClick,
+  as = "div",
+  ...motionProps
+}) {
+  const prefersReduced = useReducedMotion();
+  const MotionTag = as === "article" ? motion.article : motion.div;
+
+  return (
+    <MotionTag
+      onClick={onClick}
+      variants={
+        prefersReduced
+          ? undefined
+          : {
+              hidden: { opacity: 0, y: 8 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
+              },
+            }
+      }
+      exit={
+        prefersReduced
+          ? undefined
+          : { opacity: 0, x: -14, transition: { duration: 0.16, ease: "easeOut" } }
+      }
+      className={`group relative border-b border-white/[0.07] transition-colors hover:bg-white/[0.02] ${className}`}
+      {...motionProps}
+    >
+      {!prefersReduced && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-gradient-to-b from-rose-400/0 via-rose-400/70 to-purple-400/0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+        />
+      )}
+      {children}
+    </MotionTag>
+  );
+}
+
+export function SmoothAccordion({ open, children, className = "" }) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          initial={prefersReduced ? false : { height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={prefersReduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className={`overflow-hidden ${className}`}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function MagneticButton({
+  children,
+  onClick,
+  disabled = false,
+  className = "",
+  type = "button",
+  ...rest
+}) {
+  const btnRef = useRef(null);
+  const prefersReduced = useReducedMotion();
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+
+  const handleMouseMove = (e) => {
+    if (prefersReduced || disabled || !btnRef.current) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    setOffset({ x: dx * 0.14, y: dy * 0.18 });
+  };
+
+  const handleMouseLeave = () => {
+    setOffset({ x: 0, y: 0 });
+  };
+
+  return (
+    <motion.button
+      ref={btnRef}
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      animate={prefersReduced ? undefined : { x: offset.x, y: offset.y }}
+      transition={{ type: "spring", stiffness: 280, damping: 18, mass: 0.4 }}
+      whileTap={disabled ? undefined : { scale: 0.97 }}
+      className={className}
+      {...rest}
+    >
+      {children}
+    </motion.button>
   );
 }
 
@@ -314,11 +443,18 @@ export function SeverityBadge({ severity, cvssScore }) {
   );
 }
 
-export function HttpStatusPill({ code }) {
+export function HttpStatusPill({ code, status }) {
   if (code === null || code === undefined) {
+    if (status === "inspected") {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-rose-400/25 bg-rose-500/[0.08] text-rose-300/80 font-mono text-[11px] tabular-nums">
+          UNREACHABLE
+        </span>
+      );
+    }
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-rose-200/10 bg-[#07040C]/80 text-slate-500 font-mono text-[11px] tabular-nums">
-        UNREACHABLE
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-white/[0.08] bg-white/[0.03] text-rose-200/45 font-mono text-[11px] tabular-nums">
+        {status === "retry_pending" ? "Retrying · —" : "Queued · —"}
       </span>
     );
   }

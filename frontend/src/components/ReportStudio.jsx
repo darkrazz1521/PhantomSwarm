@@ -261,17 +261,17 @@ export default function ReportStudio({
             </AnimatePresence>
           </div>
 
-          {/* DESKTOP (lg+): Borderless Split Workspace Divided by Single Vertical 1px Hairline */}
-          <div className="hidden lg:grid lg:grid-cols-12 lg:h-[calc(100dvh-9.5rem)] lg:min-h-[560px]">
-            {/* Left Report List Column */}
-            <div className="lg:col-span-4 h-full min-h-0 flex flex-col lg:border-r border-white/[0.07]">
+          {/* DESKTOP (lg+): Viewport-Locked Borderless Split Workspace Divided by Single Vertical 1px Hairline */}
+          <div className="hidden lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:h-[calc(100dvh-6.5rem)] lg:overflow-hidden">
+            {/* Left Report List Column (Independently Scrollable) */}
+            <div className="lg:col-span-4 h-full min-h-0 overflow-hidden flex flex-col lg:border-r border-white/[0.07]">
               <div className="pb-3 pr-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
                 <span className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200/75 font-semibold tabular-nums">
                   Drafted Reports ({items.length})
                 </span>
               </div>
 
-              <div className="divide-y divide-white/[0.06] overflow-y-auto flex-1 min-h-0 pr-3">
+              <div className="divide-y divide-white/[0.06] overflow-y-auto flex-1 min-h-0 pr-3 pb-4">
                 {items.map((rep) => {
                   const key = rep.id || rep.finding_id;
                   const active = (selectedReport?.id || selectedReport?.finding_id) === key;
@@ -281,7 +281,7 @@ export default function ReportStudio({
                       type="button"
                       onClick={() => setSelectedId(key)}
                       className={`relative w-full text-left py-4 pl-4 pr-2 transition-colors cursor-pointer ${
-                        active ? "bg-white/[0.03]" : "hover:bg-white/[0.015]"
+                        active ? "bg-white/[0.035]" : "hover:bg-white/[0.02]"
                       }`}
                     >
                       {active && (
@@ -307,8 +307,8 @@ export default function ReportStudio({
               </div>
             </div>
 
-            {/* Right Open Editorial Reading Canvas */}
-            <div className="lg:col-span-8 lg:h-full min-h-0 flex flex-col lg:pl-7">
+            {/* Right Open Editorial Reading Canvas (Independently Scrollable) */}
+            <div className="lg:col-span-8 h-full min-h-0 overflow-hidden flex flex-col lg:pl-7">
               {selectedReport ? (
                 <>
                   <div className="pb-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -398,14 +398,24 @@ export default function ReportStudio({
                     </div>
                   </div>
 
-                  <div className="py-5 pr-2 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
-                    {viewMode === "preview" ? (
-                      <MarkdownPreview markdown={selectedReport.markdown_report} />
-                    ) : (
-                      <pre className="p-4 border-l-2 border-rose-400/50 bg-[#07040C]/80 text-xs font-mono text-rose-200/95 whitespace-pre-wrap break-words overflow-x-auto max-w-full leading-relaxed">
-                        {selectedReport.markdown_report}
-                      </pre>
-                    )}
+                  <div className="pt-5 pb-10 pr-2 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={`${selectedReport.id || selectedReport.finding_id}-${viewMode}`}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        {viewMode === "preview" ? (
+                          <MarkdownPreview markdown={selectedReport.markdown_report} />
+                        ) : (
+                          <pre className="p-4 border-l-2 border-rose-400/50 bg-[#07040C]/80 text-xs font-mono text-rose-200/95 whitespace-pre-wrap break-words overflow-x-auto max-w-full leading-relaxed">
+                            {selectedReport.markdown_report}
+                          </pre>
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
                   </div>
                 </>
               ) : null}

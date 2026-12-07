@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   ChevronDown,
-  ChevronRight,
   Cpu,
   FileText,
   Globe,
@@ -15,10 +14,13 @@ import {
 import {
   CopyButton,
   CountUpNumber,
+  EditorialRow,
   EmptyState,
   ErrorBanner,
   SeverityBadge,
   SkeletonLoader,
+  SmoothAccordion,
+  StaggerList,
   formatAgentTitle,
   formatDurationMs,
   formatTimestamp,
@@ -447,16 +449,13 @@ export default function CommandCenter({
 
         {/* Borderless Hairline Agent Rows */}
         <AnimatePresence mode="wait">
-          <motion.div
+          <StaggerList
             key={selectedSquad}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="divide-y divide-white/[0.07] border-b border-white/[0.07]"
+            exit={{ opacity: 0, y: -4, transition: { duration: 0.16 } }}
+            className="border-t border-white/[0.07]"
           >
             {displayedAgents.length === 0 ? (
-              <p className="py-8 text-xs font-mono text-rose-200/45">
+              <p className="py-8 text-xs font-mono text-rose-200/45 border-b border-white/[0.07]">
                 No agent telemetry available for this squad yet.
               </p>
             ) : (
@@ -481,9 +480,9 @@ export default function CommandCenter({
                 const errExpanded = Boolean(expandedErrorAgents[agent.name]);
 
                 return (
-                  <div
+                  <EditorialRow
                     key={agent.name}
-                    className={`py-3.5 px-2 sm:px-3 hover:bg-white/[0.02] transition-colors ${
+                    className={`py-3.5 px-2 sm:px-3 ${
                       !isEnabled ? "opacity-55" : ""
                     }`}
                   >
@@ -591,11 +590,11 @@ export default function CommandCenter({
                         </button>
                       </div>
                     </div>
-                  </div>
+                  </EditorialRow>
                 );
               })
             )}
-          </motion.div>
+          </StaggerList>
         </AnimatePresence>
       </section>
 
@@ -640,7 +639,7 @@ export default function CommandCenter({
             description="Run a Swarm Tick or switch filters to inspect agent execution records."
           />
         ) : (
-          <div className="divide-y divide-white/[0.06] border-b border-white/[0.07]">
+          <StaggerList className="border-t border-white/[0.07]">
             {filteredLogs.map((log, idx) => {
               const logKey = log._id || `${log.agent_name || log.agent}-${log.created_at}-${idx}`;
               const isExpanded = Boolean(expandedLogIds[logKey]);
@@ -648,9 +647,9 @@ export default function CommandCenter({
               const logStatus = log.status || "ok";
 
               return (
-                <div
+                <EditorialRow
                   key={logKey}
-                  className={`border-l-2 ${sqMeta.barLeft} hover:bg-white/[0.02] transition-colors`}
+                  className={`border-l-2 ${sqMeta.barLeft}`}
                 >
                   <button
                     type="button"
@@ -658,11 +657,11 @@ export default function CommandCenter({
                     className="w-full text-left px-3.5 py-3 flex flex-col md:flex-row md:items-center justify-between gap-1.5 md:gap-4 text-xs cursor-pointer"
                   >
                     <div className="flex items-start md:items-center gap-2.5 min-w-0 flex-1">
-                      {isExpanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5 md:mt-0" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-rose-200/45 shrink-0 mt-0.5 md:mt-0" />
-                      )}
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 shrink-0 mt-0.5 md:mt-0 transition-transform duration-200 ${
+                          isExpanded ? "rotate-180 text-rose-300" : "text-rose-200/45"
+                        }`}
+                      />
 
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 md:mt-0 ${
@@ -689,37 +688,27 @@ export default function CommandCenter({
                     </div>
                   </button>
 
-                  <AnimatePresence initial={false}>
-                    {isExpanded && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.18, ease: "easeOut" }}
-                        className="overflow-hidden"
-                      >
-                        <div className="px-4 pb-3.5 pl-8">
-                          <div className="flex items-center justify-between py-1.5 border-b border-white/[0.06] mb-2">
-                            <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/50">
-                              Raw Details JSON
-                            </span>
-                            <CopyButton
-                              compact
-                              text={JSON.stringify(log.details ?? log, null, 2)}
-                              label="Copy JSON"
-                            />
-                          </div>
-                          <pre className="text-[11px] font-mono text-rose-200/85 overflow-x-auto max-w-full leading-relaxed">
-                            {JSON.stringify(log.details ?? log, null, 2)}
-                          </pre>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
+                  <SmoothAccordion open={isExpanded}>
+                    <div className="px-4 pb-3.5 pl-8">
+                      <div className="flex items-center justify-between py-1.5 border-b border-white/[0.06] mb-2">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/50">
+                          Raw Details JSON
+                        </span>
+                        <CopyButton
+                          compact
+                          text={JSON.stringify(log.details ?? log, null, 2)}
+                          label="Copy JSON"
+                        />
+                      </div>
+                      <pre className="text-[11px] font-mono text-rose-200/85 overflow-x-auto max-w-full leading-relaxed">
+                        {JSON.stringify(log.details ?? log, null, 2)}
+                      </pre>
+                    </div>
+                  </SmoothAccordion>
+                </EditorialRow>
               );
             })}
-          </div>
+          </StaggerList>
         )}
       </section>
     </div>

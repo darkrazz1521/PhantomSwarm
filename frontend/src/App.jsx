@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   BrainCircuit,
   CheckCircle2,
+  ChevronDown,
   Download,
   FileText,
   Home,
@@ -39,6 +40,7 @@ import TriageQueue from "./components/TriageQueue";
 import {
   AtmosphericBackdrop,
   ButterflyEmblem,
+  MagneticButton,
   formatDurationMs,
 } from "./components/ui";
 import { useSwarmTelemetry } from "./hooks/useSwarmTelemetry";
@@ -82,7 +84,10 @@ export default function App() {
   const [cinemaMode, setCinemaMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [operatorMenuOpen, setOperatorMenuOpen] = useState(false);
+  const [refreshSpinning, setRefreshSpinning] = useState(false);
   const [pollInterval, setPollInterval] = useState(() => getStoredPollInterval());
+  const operatorMenuRef = useRef(null);
 
   // PWA install prompt state
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
@@ -99,6 +104,7 @@ export default function App() {
   const [togglingAgent, setTogglingAgent] = useState(null);
 
   const [assetsData, setAssetsData] = useState(null);
+  const [assetsPool, setAssetsPool] = useState(null);
   const [assetsPage, setAssetsPage] = useState(1);
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [assetsError, setAssetsError] = useState(null);
@@ -122,6 +128,7 @@ export default function App() {
     setOverview(null);
     setAgentsData(null);
     setAssetsData(null);
+    setAssetsPool(null);
     setFindingsData(null);
     setReportsData(null);
     setProgramsData(null);
@@ -135,6 +142,7 @@ export default function App() {
     setCinemaMode(false);
     setPaletteOpen(false);
     setMobileSheetOpen(false);
+    setOperatorMenuOpen(false);
     setToasts([]);
   }, []);
 
@@ -228,7 +236,17 @@ export default function App() {
     }
   };
 
-  // Global keyboard shortcuts: Ctrl+K / Cmd+K for Command Palette, Escape for Cinema Mode
+  // Global keyboard shortcuts & click-outside for Operator Popover
+  useEffect(() => {
+    const onDocMouseDown = (e) => {
+      if (operatorMenuRef.current && !operatorMenuRef.current.contains(e.target)) {
+        setOperatorMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
+  }, []);
+
   useEffect(() => {
     if (!authToken || routePath !== "/workspace") return undefined;
     const onKeyDown = (e) => {
@@ -282,7 +300,7 @@ export default function App() {
       setAssetsLoading(true);
       setAssetsError(null);
       try {
-        const res = await api.fetchAssets(page, 100);
+        const res = await api.fetchAssets(page, 12);
         setAssetsData(res);
       } catch (err) {
         setAssetsError(err);
@@ -292,6 +310,15 @@ export default function App() {
     },
     [assetsPage],
   );
+
+  const loadAssetsPool = useCallback(async () => {
+    try {
+      const pool = await api.fetchAssets(1, 100);
+      setAssetsPool(pool);
+    } catch {
+      // Optional pool for Spotlight & instant filtering
+    }
+  }, []);
 
   const loadFindings = useCallback(
     async (status = findingsFilter) => {
@@ -347,6 +374,7 @@ export default function App() {
         loadHealth(),
         loadOverviewAndAgents(),
         loadAssets(assetsPage),
+        loadAssetsPool(),
         loadFindings(findingsFilter),
         reportsData ? loadReports() : Promise.resolve(),
         loadPrograms(),
@@ -356,6 +384,7 @@ export default function App() {
       assetsPage,
       findingsFilter,
       loadAssets,
+      loadAssetsPool,
       loadFindings,
       loadHealth,
       loadOverviewAndAgents,
@@ -381,19 +410,33 @@ export default function App() {
     if (!inWorkspace) return;
     loadOverviewAndAgents();
     loadAssets(1);
+    loadAssetsPool();
     loadFindings("all");
     loadPrograms();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inWorkspace]);
 
-  const refreshActiveTab = useCallback(() => {
+  const refreshActiveTab = useCallback(async () => {
     if (!inWorkspace) return undefined;
-    loadHealth();
-    if (activeTab === "brain" || activeTab === "overview") return loadOverviewAndAgents();
-    if (activeTab === "assets") return loadAssets(assetsPage);
-    if (activeTab === "findings") return loadFindings(findingsFilter);
-    if (activeTab === "reports") return loadReports();
-    if (activeTab === "programs") return loadPrograms();
+    setRefreshSpinning(true);
+    try {
+      await Promise.all([
+        loadHealth(),
+        activeTab === "brain" || activeTab === "overview"
+          ? loadOverviewAndAgents()
+          : activeTab === "assets"
+          ? Promise.all([loadAssets(assetsPage), loadAssetsPool()])
+          : activeTab === "findings"
+          ? loadFindings(findingsFilter)
+          : activeTab === "reports"
+          ? loadReports()
+          : activeTab === "programs"
+          ? loadPrograms()
+          : Promise.resolve(),
+      ]);
+    } finally {
+      setTimeout(() => setRefreshSpinning(false), 320);
+    }
     return undefined;
   }, [
     inWorkspace,
@@ -401,6 +444,7 @@ export default function App() {
     assetsPage,
     findingsFilter,
     loadAssets,
+    loadAssetsPool,
     loadFindings,
     loadHealth,
     loadOverviewAndAgents,
@@ -572,89 +616,93 @@ export default function App() {
   const isHealthy = health.status === "ok" && health.db === "connected";
 
   const sidebarContent = (
-    <div className="flex flex-col h-full">
-      <button
-        type="button"
-        onClick={() => {
-          setCinemaMode(false);
-          navigatePath("/");
-        }}
-        className="h-16 px-5 flex items-center gap-3 border-b border-rose-200/12 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
-      >
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500/20 via-purple-500/20 to-sky-400/20 border border-rose-300/25 flex items-center justify-center shadow-[0_0_20px_rgba(244,63,94,0.22)]">
-          <ButterflyEmblem className="w-5 h-5" />
-        </div>
-        <div>
-          <span className="font-display font-bold tracking-tight text-sm block bg-gradient-to-r from-rose-200 via-purple-200 to-sky-200 bg-clip-text text-transparent">
-            PhantomSwarm
-          </span>
-          <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-rose-200/55">
-            Chrysalis OS
-          </span>
-        </div>
-      </button>
-
-      <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleNavigateTab(item.id)}
-              className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                active ? "text-white" : "text-rose-100/65 hover:text-white"
-              }`}
-            >
-              {active && (
-                <motion.div
-                  layoutId="activeNavPill"
-                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  className="absolute inset-0 rounded-xl bg-gradient-to-r from-rose-500/20 via-purple-500/18 to-sky-400/12 border border-rose-300/35 shadow-[0_0_24px_rgba(244,63,94,0.18)]"
-                />
-              )}
-              <Icon
-                className={`w-4 h-4 relative z-10 ${
-                  active ? "text-rose-300" : "text-rose-200/50"
-                }`}
-              />
-              <span className="relative z-10">{item.label}</span>
-            </button>
-          );
-        })}
-
-        <div className="pt-3 mt-3 border-t border-rose-200/10">
-          <button
-            type="button"
-            onClick={() => {
-              setCinemaMode(false);
-              navigatePath("/");
-            }}
-            className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-mono text-rose-200/60 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            <Home className="w-3.5 h-3.5 text-rose-300/70" />
-            <span>Home Showcase</span>
-          </button>
-        </div>
-      </nav>
-
-      <div className="p-4 border-t border-rose-200/12 space-y-2.5">
-        <div className="p-3 rounded-xl bg-[#07040C]/85 border border-rose-200/12 text-[11px] font-mono space-y-1.5">
-          <div className="flex items-center justify-between text-rose-200/70">
-            <span>Swarm Mode</span>
-            <span className="text-sky-300">PASSIVE</span>
+    <div className="flex flex-col justify-between h-full">
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            setCinemaMode(false);
+            navigatePath("/");
+          }}
+          className="w-full h-16 px-5 flex items-center gap-3 border-b border-white/[0.07] text-left hover:bg-white/[0.025] transition-colors cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500/20 via-purple-500/20 to-sky-400/20 border border-rose-300/25 flex items-center justify-center shadow-[0_0_20px_rgba(244,63,94,0.22)]">
+            <ButterflyEmblem className="w-5 h-5" />
           </div>
-          <div className="flex items-center justify-between text-rose-200/70">
-            <span>Operator</span>
-            <span className="text-rose-100 truncate max-w-[115px]">{authUsername}</span>
-          </div>
-          <div className="flex items-center justify-between text-rose-200/70">
-            <span>Telemetry</span>
-            <span className={isHealthy ? "text-emerald-300" : "text-amber-300"}>
-              {isHealthy ? "ONLINE" : "DEGRADED"}
+          <div>
+            <span className="font-display font-bold tracking-tight text-sm block bg-gradient-to-r from-rose-200 via-purple-200 to-sky-200 bg-clip-text text-transparent">
+              PhantomSwarm
+            </span>
+            <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-rose-200/55">
+              Chrysalis OS
             </span>
           </div>
+        </button>
+
+        <nav className="px-3 py-4 space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavigateTab(item.id)}
+                className={`group relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  active
+                    ? "text-white bg-gradient-to-r from-rose-500/[0.11] via-purple-500/[0.05] to-transparent"
+                    : "text-rose-100/60 hover:text-white hover:bg-white/[0.03]"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="sidebarActiveBeam"
+                    transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                    className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-gradient-to-b from-rose-400 via-fuchsia-400 to-sky-400 shadow-[0_0_14px_rgba(244,63,94,0.85)]"
+                  />
+                )}
+                <Icon
+                  className={`w-4 h-4 shrink-0 transition-colors ${
+                    active
+                      ? "text-rose-300 drop-shadow-[0_0_8px_rgba(251,113,133,0.65)]"
+                      : "text-rose-200/45 group-hover:text-rose-200/80"
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+
+          <div className="pt-3 mt-3 border-t border-white/[0.07]">
+            <button
+              type="button"
+              onClick={() => {
+                setCinemaMode(false);
+                navigatePath("/");
+              }}
+              className="w-full flex items-center gap-3 px-3.5 py-2 rounded-lg text-xs font-mono text-rose-200/55 hover:text-white hover:bg-white/[0.03] transition-colors cursor-pointer"
+            >
+              <Home className="w-3.5 h-3.5 text-rose-300/70" />
+              <span>Home Showcase</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <div className="mt-auto px-5 py-4 border-t border-white/[0.07] text-[11px] font-mono space-y-2 bg-[#06030B]/60">
+        <div className="flex items-center justify-between text-rose-200/55">
+          <span>Swarm Mode</span>
+          <span className="text-sky-300">PASSIVE</span>
+        </div>
+        <div className="flex items-center justify-between text-rose-200/55">
+          <span>Operator</span>
+          <span className="text-rose-100 truncate max-w-[115px]">{authUsername}</span>
+        </div>
+        <div className="flex items-center justify-between text-rose-200/55">
+          <span>Telemetry</span>
+          <span className={isHealthy ? "text-emerald-300" : "text-amber-300"}>
+            {isHealthy ? "ONLINE" : "DEGRADED"}
+          </span>
         </div>
       </div>
     </div>
@@ -669,7 +717,7 @@ export default function App() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         agentsData={agentsData}
-        assetsData={assetsData}
+        assetsData={assetsPool || assetsData}
         programsData={programsData}
         cinemaMode={cinemaMode}
         onNavigateTab={handleNavigateTab}
@@ -687,43 +735,25 @@ export default function App() {
         onLogout={() => handleLogout("/")}
       />
 
-      {/* Desktop Sidebar (lg and above, hidden during Zen Cinema Mode) */}
+      {/* Desktop Sidebar (lg and above, sticky full-height viewport, hidden during Zen Cinema Mode) */}
       {!cinemaMode && (
-        <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-rose-200/12 bg-[#0D0716]/80 backdrop-blur-2xl sticky top-0 h-dvh z-20">
+        <aside className="hidden lg:flex lg:flex-col lg:justify-between w-64 shrink-0 border-r border-white/[0.07] bg-[#06030B]/88 backdrop-blur-2xl sticky top-0 h-dvh overflow-y-auto z-20">
           {sidebarContent}
         </aside>
       )}
 
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0 relative z-10">
-        {/* Sticky Top Header (Mobile Compact Header + Desktop Top Bar) */}
+        {/* Sticky Top Header (Mobile Compact Header + Decluttered Desktop Top Bar) */}
         {!cinemaMode && (
-          <header className="sticky top-0 z-20 h-14 lg:h-16 px-4 lg:px-6 border-b border-rose-200/12 bg-[#07040C]/80 backdrop-blur-2xl flex items-center justify-between gap-2.5 pt-[env(safe-area-inset-top)]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {/* Mobile Tiny Heartbeat Dot + View Title */}
-              <span className="relative flex h-2 w-2 lg:hidden shrink-0">
-                {isHealthy && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                )}
-                <span
-                  className={`relative inline-flex rounded-full h-2 w-2 ${
-                    isHealthy ? "bg-emerald-400" : "bg-rose-400"
-                  }`}
-                />
-              </span>
-
+          <header className="sticky top-0 z-30 h-14 lg:h-16 px-4 lg:px-7 border-b border-white/[0.07] bg-[#06030B]/85 backdrop-blur-2xl flex items-center justify-between gap-3 pt-[env(safe-area-inset-top)]">
+            <div className="flex items-center gap-3 min-w-0">
               <h1 className="font-display text-sm sm:text-base font-bold text-rose-50 truncate">
                 {currentTabMeta.label}
               </h1>
 
-              {/* Desktop / Tablet Swarm Heartbeat + Latency Pill */}
-              <div
-                className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-mono tabular-nums ${
-                  isHealthy
-                    ? "bg-emerald-500/10 border-emerald-400/35 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.14)]"
-                    : "bg-rose-500/12 border-rose-400/35 text-rose-200"
-                }`}
-              >
+              {/* Minimal inline live telemetry status (no enclosing box) */}
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-rose-200/65 shrink-0">
                 <span className="relative flex h-2 w-2">
                   {isHealthy && (
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -734,77 +764,46 @@ export default function App() {
                     }`}
                   />
                 </span>
-                <span>{isHealthy ? "API LIVE" : health.status.toUpperCase()}</span>
+                <span className={isHealthy ? "text-emerald-300/90" : "text-rose-300"}>
+                  {isHealthy ? "Live" : health.status}
+                </span>
                 {health.latencyMs !== null && (
-                  <span className="text-rose-200/60 border-l border-white/10 pl-1.5">
-                    {health.latencyMs}ms
+                  <span className="hidden sm:inline text-rose-200/45">
+                    · {health.latencyMs}ms
                   </span>
                 )}
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {/* Ctrl+K Palette Trigger (Desktop) */}
+              {/* Compact Command Palette Trigger (Desktop) */}
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                title="Open Command Palette (Ctrl+K)"
-                className="hidden lg:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#120B1C]/85 hover:bg-[#191026] border border-rose-200/15 text-xs font-mono text-rose-200/75 hover:text-white transition-colors cursor-pointer"
+                title="Command Palette (Ctrl+K)"
+                className="hidden lg:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] text-xs font-mono text-rose-200/70 hover:text-white transition-colors cursor-pointer"
               >
-                <Search className="w-3.5 h-3.5 text-rose-300" />
-                <span>Jump</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-[#07040C] border border-rose-200/15 text-[10px] text-rose-200/65">
-                  Ctrl+K
-                </kbd>
+                <Search className="w-3.5 h-3.5 text-rose-300/80" />
+                <kbd className="text-[10px] tracking-wider text-rose-200/60">⌘K</kbd>
               </button>
 
-              {/* PWA Install App Button (Desktop) */}
-              {deferredInstallPrompt && (
-                <button
-                  type="button"
-                  onClick={handleInstallApp}
-                  className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#120B1C]/85 hover:bg-[#191026] border border-rose-200/20 text-xs font-medium text-rose-100 transition-colors cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-rose-300" />
-                  <span>Install App</span>
-                </button>
-              )}
-
-              {/* Segmented Polling Toggle (Desktop) */}
-              <div className="hidden lg:inline-flex items-center p-0.5 rounded-xl bg-[#120B1C]/90 border border-rose-200/12">
-                {POLL_OPTIONS.map((opt) => {
-                  const selected = pollInterval === opt.value;
-                  return (
-                    <button
-                      key={opt.label}
-                      type="button"
-                      onClick={() => handlePollChange(opt.value)}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer ${
-                        selected
-                          ? "bg-rose-500/25 text-rose-200 border border-rose-400/35"
-                          : "text-rose-200/55 hover:text-rose-100 border border-transparent"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Refresh Button */}
+              {/* Refresh Button with smooth spin feedback */}
               <button
                 type="button"
                 onClick={refreshActiveTab}
                 title="Refresh current view"
                 aria-label="Refresh telemetry"
-                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-rose-200/15 bg-[#120B1C] hover:bg-[#1A1028] text-rose-200/80 hover:text-white transition-colors cursor-pointer"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] text-rose-200/75 hover:text-white transition-colors cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw
+                  className={`w-4 h-4 transition-transform ${
+                    refreshSpinning ? "animate-spin text-rose-300" : ""
+                  }`}
+                />
               </button>
 
-              {/* Run Swarm Tick (Compact icon pill on mobile, full label on sm+) */}
-              <button
-                type="button"
+              {/* Primary CTA: Magnetic Run Swarm Tick */}
+              <MagneticButton
                 onClick={handleRunTick}
                 disabled={tickRunning}
                 aria-label="Run Swarm Tick"
@@ -821,33 +820,112 @@ export default function App() {
                     <span className="hidden sm:inline">Run Swarm Tick</span>
                   </>
                 )}
-              </button>
+              </MagneticButton>
 
               {/* Mobile Overflow / Options Sheet Trigger */}
               <button
                 type="button"
                 onClick={() => setMobileSheetOpen(true)}
                 aria-label="More options"
-                className="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-rose-200/15 bg-[#120B1C] text-rose-100 cursor-pointer"
+                className="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-rose-100 cursor-pointer"
               >
                 <MoreHorizontal className="w-4 h-4" />
               </button>
 
-              {/* Operator Chip + Desktop Logout */}
-              <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/12 bg-[#120B1C] text-[11px] font-mono text-rose-200/80">
-                <User className="w-3 h-3 text-rose-300" />
-                <span>{authUsername}</span>
-              </div>
+              {/* Desktop Operator Popover (Polling / Install App / Home Showcase / Logout) */}
+              <div ref={operatorMenuRef} className="relative hidden lg:block">
+                <button
+                  type="button"
+                  onClick={() => setOperatorMenuOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] text-xs font-mono text-rose-100/85 hover:text-white transition-colors cursor-pointer"
+                >
+                  <User className="w-3.5 h-3.5 text-rose-300" />
+                  <span className="max-w-[100px] truncate">{authUsername}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-rose-200/55 transition-transform duration-200 ${
+                      operatorMenuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleLogout("/")}
-                title="Sign Out"
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/15 bg-[#120B1C] hover:border-rose-400/45 hover:bg-rose-500/12 text-rose-200/80 hover:text-rose-200 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Logout</span>
-              </button>
+                <AnimatePresence>
+                  {operatorMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="absolute right-0 mt-2 w-60 rounded-xl border border-white/[0.1] bg-[#0B0613]/95 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.65)] p-3 space-y-3 z-50"
+                    >
+                      <div className="space-y-1.5">
+                        <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-rose-200/50">
+                          Auto-Refresh Polling
+                        </p>
+                        <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#06030B] border border-white/[0.07]">
+                          {POLL_OPTIONS.map((opt) => {
+                            const selected = pollInterval === opt.value;
+                            return (
+                              <button
+                                key={opt.label}
+                                type="button"
+                                onClick={() => handlePollChange(opt.value)}
+                                className={`py-1 rounded-md text-[11px] font-mono transition-colors cursor-pointer ${
+                                  selected
+                                    ? "bg-rose-500/25 text-rose-100 border border-rose-400/35"
+                                    : "text-rose-200/55 hover:text-white border border-transparent"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="border-t border-white/[0.07] pt-2 space-y-1">
+                        {deferredInstallPrompt && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOperatorMenuOpen(false);
+                              handleInstallApp();
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-rose-100 hover:bg-white/[0.05] transition-colors cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5 text-rose-300" />
+                            <span>Install App</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOperatorMenuOpen(false);
+                            setCinemaMode(false);
+                            navigatePath("/");
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-rose-100/85 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer"
+                        >
+                          <Home className="w-3.5 h-3.5 text-sky-300" />
+                          <span>Home Showcase</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOperatorMenuOpen(false);
+                            handleLogout("/");
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-rose-300 hover:bg-rose-500/12 transition-colors cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Sign Out</span>
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </header>
         )}
@@ -857,7 +935,7 @@ export default function App() {
           className={
             cinemaMode
               ? "flex-1"
-              : "flex-1 px-3.5 sm:px-4 lg:p-6 pt-4 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto"
+              : "flex-1 px-3.5 sm:px-5 lg:px-7 pt-4 pb-24 lg:pb-6 max-w-[1600px] w-full mx-auto"
           }
         >
           <AnimatePresence mode="wait">
@@ -888,7 +966,7 @@ export default function App() {
                 <CommandCenter
                   overview={overview}
                   agentsData={agentsData}
-                  assetsData={assetsData}
+                  assetsData={assetsPool || assetsData}
                   findingsData={findingsData}
                   telemetry={telemetry}
                   loading={overviewLoading}
@@ -905,6 +983,7 @@ export default function App() {
               {activeTab === "assets" && (
                 <AssetsView
                   data={assetsData}
+                  searchPool={assetsPool}
                   loading={assetsLoading}
                   error={assetsError}
                   page={assetsPage}

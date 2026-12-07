@@ -9,18 +9,22 @@ import {
   ShieldAlert,
   XCircle,
 } from "lucide-react";
+import MarkdownPreview from "./MarkdownPreview";
 import {
   CopyButton,
+  EditorialRow,
   EmptyState,
   ErrorBanner,
   SeverityBadge,
   SkeletonLoader,
+  SmoothAccordion,
+  StaggerList,
   StatusBadge,
   formatTimestamp,
 } from "./ui";
 
 const FINDING_FILTERS = ["all", "triaged", "raw", "verified", "dismissed"];
-const ITEMS_PER_PAGE = 12;
+const ITEMS_PER_PAGE = 8;
 
 function severityBeamClass(severity, score) {
   const s = String(severity || "").toLowerCase();
@@ -121,191 +125,234 @@ export default function TriageQueue({
         />
       ) : (
         <div>
-          <div className="divide-y divide-white/[0.07] border-b border-white/[0.07]">
-            {paginatedItems.map((finding, idx) => {
-              const fid = finding.id || `${finding.asset_domain}-${finding.dedup_key}`;
-              const isExpanded = Boolean(expandedEvidence[fid]);
-              const isUpdating = updatingId === finding.id;
-              const score = finding.cvss_score;
-              const pct =
-                score !== undefined && score !== null
-                  ? Math.min(100, Math.max(0, (Number(score) / 10) * 100))
-                  : 0;
-              const evidenceText = JSON.stringify(finding.evidence || {}, null, 2);
+          <StaggerList className="border-t border-white/[0.07]">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {paginatedItems.map((finding, idx) => {
+                const fid = finding.id || `${finding.asset_domain}-${finding.dedup_key}`;
+                const isExpanded = Boolean(expandedEvidence[fid]);
+                const isUpdating = updatingId === finding.id;
+                const score = finding.cvss_score;
+                const pct =
+                  score !== undefined && score !== null
+                    ? Math.min(100, Math.max(0, (Number(score) / 10) * 100))
+                    : 0;
+                const evidenceText = JSON.stringify(finding.evidence || {}, null, 2);
+                const hasFixOrEvidence = Boolean(finding.remediation) || Object.keys(finding.evidence || {}).length > 0;
 
-              return (
-                <motion.article
-                  key={fid}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, delay: Math.min(idx * 0.025, 0.2) }}
-                  className="relative py-5 pl-5 pr-1 sm:pr-2 hover:bg-white/[0.02] transition-colors space-y-3"
-                >
-                  {/* Slim Vertical Severity Light Beam */}
-                  <span
-                    aria-hidden="true"
-                    className={`absolute left-0 top-5 bottom-5 w-[2px] rounded-full bg-gradient-to-b ${severityBeamClass(
-                      finding.severity,
-                      score,
-                    )}`}
-                  />
+                return (
+                  <EditorialRow
+                    as="article"
+                    key={fid}
+                    layout="position"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, x: -16 }}
+                    transition={{ duration: 0.2, delay: Math.min(idx * 0.025, 0.16) }}
+                    className="py-5 pl-5 pr-1 sm:pr-2 space-y-3"
+                  >
+                    {/* Slim Vertical Severity Light Beam */}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 top-5 bottom-5 w-[2px] rounded-full bg-gradient-to-b ${severityBeamClass(
+                        finding.severity,
+                        score,
+                      )}`}
+                    />
 
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <SeverityBadge severity={finding.severity} cvssScore={score} />
-                        <StatusBadge value={finding.status} />
-                        <span className="text-xs font-mono text-sky-300 break-all">
-                          {finding.asset_domain}
-                        </span>
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <SeverityBadge severity={finding.severity} cvssScore={score} />
+                          <StatusBadge value={finding.status} />
+                          <span className="text-xs font-mono text-sky-300 break-all">
+                            {finding.asset_domain}
+                          </span>
+                          <CopyButton compact text={finding.asset_domain} label="Copy" copiedLabel="Copied" />
+                        </div>
+                        <h3 className="font-display text-sm sm:text-base font-semibold text-rose-50 break-words">
+                          {finding.title}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-rose-200/45 tabular-nums">
+                          <span>Type: {finding.finding_type}</span>
+                          <span>Program: {finding.program_id || "—"}</span>
+                          <span>Created: {formatTimestamp(finding.created_at)}</span>
+                        </div>
                       </div>
-                      <h3 className="font-display text-sm sm:text-base font-semibold text-rose-50 break-words">
-                        {finding.title}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-rose-200/45 tabular-nums">
-                        <span>Type: {finding.finding_type}</span>
-                        <span>Program: {finding.program_id || "—"}</span>
-                        <span>Created: {formatTimestamp(finding.created_at)}</span>
-                      </div>
+
+                      {/* Minimal Verify / Dismiss Controls */}
+                      {finding.id && (
+                        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0 pt-1 sm:pt-0">
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.96 }}
+                            disabled={isUpdating || finding.status === "verified"}
+                            onClick={() => onUpdateStatus(finding.id, "verified")}
+                            className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
+                          >
+                            {isUpdating ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>Verify</span>
+                          </motion.button>
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.96 }}
+                            disabled={isUpdating || finding.status === "dismissed"}
+                            onClick={() => onUpdateStatus(finding.id, "dismissed")}
+                            className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/35 text-rose-300 text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Dismiss</span>
+                          </motion.button>
+                        </div>
+                      )}
                     </div>
 
-                    {/* Minimal Verify / Dismiss Controls */}
-                    {finding.id && (
-                      <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0 pt-1 sm:pt-0">
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.96 }}
-                          disabled={isUpdating || finding.status === "verified"}
-                          onClick={() => onUpdateStatus(finding.id, "verified")}
-                          className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
-                        >
-                          {isUpdating ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          )}
-                          <span>Verify</span>
-                        </motion.button>
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.96 }}
-                          disabled={isUpdating || finding.status === "dismissed"}
-                          onClick={() => onUpdateStatus(finding.id, "dismissed")}
-                          className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/35 text-rose-300 text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          <span>Dismiss</span>
-                        </motion.button>
+                    {/* Razor-thin 2px Animated CVSS Score Hairline Bar */}
+                    {score !== undefined && score !== null && (
+                      <div className="space-y-1 max-w-xl">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-rose-200/50 tabular-nums">
+                          <span>CVSS BASE SCORE</span>
+                          <span className="text-rose-100 font-semibold">
+                            {Number(score).toFixed(1)} / 10.0
+                          </span>
+                        </div>
+                        <div className="h-[2px] bg-white/[0.06] overflow-hidden rounded-full">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${pct}%` }}
+                            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                            className={`h-full bg-gradient-to-r ${cvssBarColor(score)}`}
+                          />
+                        </div>
                       </div>
                     )}
-                  </div>
 
-                  {/* Razor-thin 2px Animated CVSS Score Hairline Bar */}
-                  {score !== undefined && score !== null && (
-                    <div className="space-y-1 max-w-xl">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-rose-200/50 tabular-nums">
-                        <span>CVSS BASE SCORE</span>
-                        <span className="text-rose-100 font-semibold">
-                          {Number(score).toFixed(1)} / 10.0
+                    {/* Concise 2-line Triage Summary */}
+                    {finding.llm_reasoning && (
+                      <p className="text-xs text-rose-100/75 leading-relaxed break-words border-l border-purple-400/35 pl-3 line-clamp-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-purple-300 mr-2">
+                          Triage:
                         </span>
-                      </div>
-                      <div className="h-[2px] bg-white/[0.06] overflow-hidden rounded-full">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${pct}%` }}
-                          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                          className={`h-full bg-gradient-to-r ${cvssBarColor(score)}`}
-                        />
-                      </div>
-                    </div>
-                  )}
+                        {finding.llm_reasoning}
+                      </p>
+                    )}
 
-                  {finding.llm_reasoning && (
-                    <p className="text-xs text-rose-100/75 leading-relaxed break-words border-l border-purple-400/35 pl-3">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-purple-300 mr-2">
-                        Triage:
-                      </span>
-                      {finding.llm_reasoning}
-                    </p>
-                  )}
-
-                  {finding.remediation && (
-                    <p className="text-xs text-sky-100/80 leading-relaxed break-words border-l border-sky-400/35 pl-3">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-sky-300 mr-2">
-                        Fix:
-                      </span>
-                      {finding.remediation}
-                    </p>
-                  )}
-
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => toggleEvidence(fid)}
-                      className="inline-flex items-center gap-1.5 py-1 text-xs font-mono text-rose-200/60 hover:text-rose-200 transition-colors cursor-pointer"
-                    >
-                      {isExpanded ? (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      )}
-                      {isExpanded ? "Hide Evidence JSON" : "Inspect Evidence JSON"}
-                    </button>
-
-                    <AnimatePresence initial={false}>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: "auto", opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.18, ease: "easeOut" }}
-                          className="overflow-hidden"
+                    {/* Collapsed Fix & Evidence Accordion (remediation rendered safely as Markdown!) */}
+                    {hasFixOrEvidence && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => toggleEvidence(fid)}
+                          className="inline-flex items-center gap-1.5 py-1 text-xs font-mono text-rose-200/65 hover:text-rose-100 transition-colors cursor-pointer"
                         >
-                          <div className="mt-2 pt-2 border-t border-white/[0.06]">
-                            <div className="flex items-center justify-between mb-1.5">
-                              <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/45">
-                                Raw Finding Evidence
-                              </span>
-                              <CopyButton
-                                text={evidenceText}
-                                label="Copy"
-                                copiedLabel="Copied"
-                                compact
-                              />
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-rose-300/80 transition-transform duration-200 ${
+                              isExpanded ? "rotate-180" : ""
+                            }`}
+                          />
+                          <span>
+                            {isExpanded ? "Hide Fix & Evidence" : "Inspect Fix & Evidence"}
+                          </span>
+                        </button>
+
+                        <SmoothAccordion open={isExpanded}>
+                          <div className="mt-2.5 pt-3 border-t border-white/[0.06] space-y-4">
+                            {finding.llm_reasoning && finding.llm_reasoning.length > 140 && (
+                              <div className="border-l border-purple-400/35 pl-3">
+                                <span className="block text-[10px] font-mono uppercase tracking-wider text-purple-300 mb-1">
+                                  Full Triage Reasoning
+                                </span>
+                                <p className="text-xs text-rose-100/80 leading-relaxed break-words">
+                                  {finding.llm_reasoning}
+                                </p>
+                              </div>
+                            )}
+
+                            {finding.remediation && (
+                              <div className="border-l border-sky-400/35 pl-3 space-y-1">
+                                <span className="block text-[10px] font-mono uppercase tracking-wider text-sky-300">
+                                  Remediation Guidance
+                                </span>
+                                <MarkdownPreview markdown={finding.remediation} />
+                              </div>
+                            )}
+
+                            <div>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/45">
+                                  Raw Finding Evidence
+                                </span>
+                                <CopyButton
+                                  text={evidenceText}
+                                  label="Copy JSON"
+                                  copiedLabel="Copied"
+                                  compact
+                                />
+                              </div>
+                              <pre className="p-3 border-l border-rose-400/35 bg-[#06030B]/70 text-[11px] font-mono text-rose-200/90 overflow-x-auto max-w-full leading-relaxed">
+                                {evidenceText}
+                              </pre>
                             </div>
-                            <pre className="text-[11px] font-mono text-rose-200/90 overflow-x-auto max-w-full leading-relaxed">
-                              {evidenceText}
-                            </pre>
                           </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </motion.article>
-              );
-            })}
-          </div>
+                        </SmoothAccordion>
+                      </div>
+                    )}
+                  </EditorialRow>
+                );
+              })}
+            </AnimatePresence>
+          </StaggerList>
 
           {totalPages > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.07]">
               <span className="text-xs font-mono text-rose-200/50 tabular-nums">
-                Page {safePage} of {totalPages}
+                Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–
+                {Math.min(safePage * ITEMS_PER_PAGE, items.length)} of {items.length} · Page{" "}
+                {safePage} of {totalPages}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setClientPage((p) => Math.max(1, p - 1))}
-                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white disabled:opacity-35 cursor-pointer"
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white disabled:opacity-35 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   Prev
                 </button>
+                {Array.from({ length: totalPages }).map((_, idx) => {
+                  const pNum = idx + 1;
+                  if (
+                    totalPages > 6 &&
+                    Math.abs(pNum - safePage) > 1 &&
+                    pNum !== 1 &&
+                    pNum !== totalPages
+                  ) {
+                    return null;
+                  }
+                  return (
+                    <button
+                      key={pNum}
+                      type="button"
+                      onClick={() => setClientPage(pNum)}
+                      className={`min-w-[30px] min-h-[34px] px-2 text-xs font-mono tabular-nums cursor-pointer transition-colors border-b-2 ${
+                        pNum === safePage
+                          ? "border-rose-400 text-white font-semibold"
+                          : "border-transparent text-rose-200/55 hover:text-white"
+                      }`}
+                    >
+                      {pNum}
+                    </button>
+                  );
+                })}
                 <button
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setClientPage((p) => Math.min(totalPages, p + 1))}
-                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white disabled:opacity-35 cursor-pointer"
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white disabled:opacity-35 cursor-pointer"
                 >
                   Next
                   <ChevronRight className="w-3.5 h-3.5" />

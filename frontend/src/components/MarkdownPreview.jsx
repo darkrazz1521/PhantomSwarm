@@ -22,7 +22,7 @@ function renderInline(text) {
       parts.push(
         <code
           key={`c-${idx++}`}
-          className="px-1.5 py-0.5 rounded bg-[#07040C] border border-rose-200/15 text-sky-300 font-mono text-[12px] break-all"
+          className="px-1.5 py-0.5 rounded bg-[#07040C] border border-rose-200/15 text-sky-300 font-mono text-[12px] break-words"
         >
           {token.slice(1, -1)}
         </code>,
@@ -67,7 +67,7 @@ export default function MarkdownPreview({ markdown }) {
               {lang}
             </div>
           )}
-          <pre className="p-3.5 overflow-x-auto max-w-full text-xs font-mono text-rose-200/95 whitespace-pre-wrap break-words leading-relaxed">
+          <pre className="p-3.5 overflow-x-auto max-w-full text-xs font-mono text-rose-200/95 leading-relaxed">
             <code>{codeLines.join("\n")}</code>
           </pre>
         </div>,

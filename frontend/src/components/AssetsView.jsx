@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import {
   CopyButton,
+  EditorialRow,
   EmptyState,
   ErrorBanner,
   HttpStatusPill,
   SkeletonLoader,
+  StaggerList,
   StatusBadge,
   formatTimestamp,
 } from "./ui";
@@ -44,6 +46,7 @@ const drawerItemVariants = {
 
 export default function AssetsView({
   data,
+  searchPool = null,
   loading,
   error,
   page,
@@ -54,24 +57,30 @@ export default function AssetsView({
 }) {
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [clientPage, setClientPage] = useState(1);
+  const [filteredPage, setFilteredPage] = useState(1);
   const [selectedAsset, setSelectedAsset] = useState(null);
 
   useEffect(() => {
     if (initialSearch) {
       setSearchTerm(initialSearch);
-      setClientPage(1);
+      setFilteredPage(1);
     }
   }, [initialSearch]);
 
-  const items = data?.items || [];
-  const total = data?.total ?? items.length;
-  const backendLimit = data?.limit ?? 100;
-  const backendPages = Math.max(1, Math.ceil(total / backendLimit));
+  const serverItems = data?.items || [];
+  const serverTotal = data?.total ?? serverItems.length;
+  const serverLimit = data?.limit || ITEMS_PER_PAGE;
+  const isFiltered = Boolean(searchTerm.trim()) || statusFilter !== "all";
+
+  const poolItems = useMemo(() => {
+    if (searchPool?.items?.length) return searchPool.items;
+    return serverItems;
+  }, [searchPool, serverItems]);
 
   const filteredItems = useMemo(() => {
+    if (!isFiltered) return serverItems;
     const q = searchTerm.trim().toLowerCase();
-    return items.filter((asset) => {
+    return poolItems.filter((asset) => {
       if (statusFilter !== "all" && asset.status !== statusFilter) return false;
       if (!q) return true;
       const techStr = (asset.technologies || []).join(" ").toLowerCase();
@@ -81,18 +90,34 @@ export default function AssetsView({
         techStr.includes(q)
       );
     });
-  }, [items, searchTerm, statusFilter]);
-
-  const totalClientPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
-  const safeClientPage = Math.min(clientPage, totalClientPages);
-  const paginatedItems = useMemo(() => {
-    const start = (safeClientPage - 1) * ITEMS_PER_PAGE;
-    return filteredItems.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredItems, safeClientPage]);
+  }, [isFiltered, serverItems, poolItems, searchTerm, statusFilter]);
 
   useEffect(() => {
-    setClientPage(1);
-  }, [searchTerm, statusFilter, page]);
+    setFilteredPage(1);
+  }, [searchTerm, statusFilter]);
+
+  const totalCount = isFiltered ? filteredItems.length : serverTotal;
+  const pageSize = isFiltered ? ITEMS_PER_PAGE : serverLimit;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(isFiltered ? filteredPage : page, totalPages);
+
+  const visibleItems = useMemo(() => {
+    if (!isFiltered) return serverItems;
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredItems.slice(start, start + ITEMS_PER_PAGE);
+  }, [isFiltered, serverItems, filteredItems, currentPage]);
+
+  const rangeStart = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const rangeEnd = totalCount === 0 ? 0 : Math.min(rangeStart + visibleItems.length - 1, totalCount);
+
+  const handlePageSelect = (nextPage) => {
+    const bounded = Math.max(1, Math.min(totalPages, nextPage));
+    if (isFiltered) {
+      setFilteredPage(bounded);
+    } else if (onPageChange) {
+      onPageChange(bounded);
+    }
+  };
 
   const handleClearSearch = () => {
     setSearchTerm("");
@@ -163,12 +188,16 @@ export default function AssetsView({
         </div>
 
         <div className="text-[11px] sm:text-xs font-mono text-rose-200/55 tabular-nums shrink-0">
-          Showing {paginatedItems.length} of {filteredItems.length} ({total} total)
+          {totalCount === 0
+            ? "0 results"
+            : `Showing ${rangeStart}–${rangeEnd} of ${totalCount}${
+                isFiltered && serverTotal > totalCount ? ` (${serverTotal} total)` : ""
+              }`}
         </div>
       </div>
 
       {/* Assets Directory: Open Mobile Tappable List (< md) + Full-Width Hairline Table (md+) */}
-      {filteredItems.length === 0 ? (
+      {visibleItems.length === 0 ? (
         <EmptyState
           icon={Globe}
           title="No assets match your filters"
@@ -177,13 +206,13 @@ export default function AssetsView({
       ) : (
         <div>
           {/* Mobile (< md): Clean Hairline-Separated Tappable Rows */}
-          <div className="md:hidden divide-y divide-white/[0.07] border-b border-white/[0.07]">
-            {paginatedItems.map((asset) => {
+          <StaggerList className="md:hidden border-t border-white/[0.07]">
+            {visibleItems.map((asset) => {
               const techs = asset.technologies || [];
               const hasDrift =
                 Array.isArray(asset.surface_changes) && asset.surface_changes.length > 0;
               return (
-                <div
+                <EditorialRow
                   key={`mob-${asset.id || asset.domain}`}
                   role="button"
                   tabIndex={0}
@@ -194,7 +223,7 @@ export default function AssetsView({
                       setSelectedAsset(asset);
                     }
                   }}
-                  className="py-4 px-1 active:bg-white/[0.03] transition-colors cursor-pointer space-y-2"
+                  className="py-4 px-2 cursor-pointer space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -224,7 +253,7 @@ export default function AssetsView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <HttpStatusPill code={asset.http_status} />
+                    <HttpStatusPill code={asset.http_status} status={asset.status} />
                     <StatusBadge value={asset.status} />
                     {techs.slice(0, 3).map((t) => (
                       <span
@@ -240,10 +269,10 @@ export default function AssetsView({
                       </span>
                     )}
                   </div>
-                </div>
+                </EditorialRow>
               );
             })}
-          </div>
+          </StaggerList>
 
           {/* Desktop / Tablet (md+): Open Full-Width Hairline Table */}
           <div className="hidden md:block overflow-x-auto">
@@ -256,23 +285,27 @@ export default function AssetsView({
                   <th className="py-3 px-3 font-medium">HTTP</th>
                   <th className="py-3 px-3 font-medium">Technologies</th>
                   <th className="py-3 px-3 font-medium">Source</th>
-                  <th className="py-3 pl-3 pr-2 text-right font-medium">Inspected</th>
+                  <th className="py-3 pl-3 pr-2 text-right font-medium">Updated</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06] border-b border-white/[0.07] text-sm">
-                {paginatedItems.map((asset) => {
+                {visibleItems.map((asset, idx) => {
                   const techs = asset.technologies || [];
                   const isSelected =
                     (selectedAsset?.id || selectedAsset?.domain) === (asset.id || asset.domain);
+                  const hasUpdatedTs = Boolean(asset.updated_at || asset.last_inspected_at);
 
                   return (
-                    <tr
+                    <motion.tr
                       key={asset.id || asset.domain}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, delay: Math.min(idx * 0.02, 0.14) }}
                       onClick={() => setSelectedAsset(asset)}
                       className={`group cursor-pointer transition-colors ${
                         isSelected
-                          ? "bg-rose-500/[0.08]"
-                          : "hover:bg-white/[0.02]"
+                          ? "bg-rose-500/[0.09]"
+                          : "hover:bg-white/[0.025]"
                       }`}
                     >
                       <td className="py-3.5 pr-4 pl-2 font-mono text-xs text-rose-100 font-medium">
@@ -299,7 +332,7 @@ export default function AssetsView({
                         <StatusBadge value={asset.status} />
                       </td>
                       <td className="py-3.5 px-3">
-                        <HttpStatusPill code={asset.http_status} />
+                        <HttpStatusPill code={asset.http_status} status={asset.status} />
                       </td>
                       <td className="py-3.5 px-3">
                         <div className="flex flex-wrap gap-1 max-w-[220px]">
@@ -325,41 +358,44 @@ export default function AssetsView({
                       <td className="py-3.5 px-3">
                         <StatusBadge value={asset.source || "unknown"} />
                       </td>
-                      <td className="py-3.5 pl-3 pr-2 text-right font-mono text-[11px] text-rose-200/50 tabular-nums">
-                        {formatTimestamp(asset.last_inspected_at || asset.discovered_at)}
+                      <td className="py-3.5 pl-3 pr-2 text-right font-mono text-[11px] text-rose-200/55 tabular-nums">
+                        {hasUpdatedTs ? (
+                          formatTimestamp(asset.updated_at || asset.last_inspected_at)
+                        ) : (
+                          <span className="text-rose-200/35">Pending</span>
+                        )}
                       </td>
-                    </tr>
+                    </motion.tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
 
-          {/* Hairline Pagination Footer */}
+          {/* Unified Hairline Pagination Footer */}
           <div className="pt-4 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-mono text-rose-200/50 tabular-nums">
-              Page {safeClientPage} of {totalClientPages}
-              {backendPages > 1 ? ` · Batch ${page}/${backendPages}` : ""}
+              Showing {rangeStart}–{rangeEnd} of {totalCount} · Page {currentPage} of {totalPages}
             </span>
 
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                disabled={safeClientPage <= 1}
-                onClick={() => setClientPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1 || loading}
+                onClick={() => handlePageSelect(currentPage - 1)}
                 className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white border-b border-transparent hover:border-rose-300 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Prev
               </button>
 
-              {Array.from({ length: totalClientPages }).map((_, idx) => {
+              {Array.from({ length: totalPages }).map((_, idx) => {
                 const pNum = idx + 1;
                 if (
-                  totalClientPages > 6 &&
-                  Math.abs(pNum - safeClientPage) > 1 &&
+                  totalPages > 7 &&
+                  Math.abs(pNum - currentPage) > 1 &&
                   pNum !== 1 &&
-                  pNum !== totalClientPages
+                  pNum !== totalPages
                 ) {
                   return null;
                 }
@@ -367,9 +403,10 @@ export default function AssetsView({
                   <button
                     key={pNum}
                     type="button"
-                    onClick={() => setClientPage(pNum)}
+                    disabled={loading}
+                    onClick={() => handlePageSelect(pNum)}
                     className={`min-w-[30px] min-h-[34px] px-2 text-xs font-mono tabular-nums cursor-pointer transition-colors border-b-2 ${
-                      pNum === safeClientPage
+                      pNum === currentPage
                         ? "border-rose-400 text-white font-semibold"
                         : "border-transparent text-rose-200/55 hover:text-white"
                     }`}
@@ -381,34 +418,13 @@ export default function AssetsView({
 
               <button
                 type="button"
-                disabled={safeClientPage >= totalClientPages}
-                onClick={() => setClientPage((p) => Math.min(totalClientPages, p + 1))}
+                disabled={currentPage >= totalPages || loading}
+                onClick={() => handlePageSelect(currentPage + 1)}
                 className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white border-b border-transparent hover:border-rose-300 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 Next
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
-
-              {backendPages > 1 && (
-                <div className="inline-flex items-center gap-2 ml-2 pl-3 border-l border-white/[0.08]">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => onPageChange(Math.max(1, page - 1))}
-                    className="min-h-[34px] px-1.5 text-[11px] font-mono text-rose-200/65 hover:text-white disabled:opacity-35 cursor-pointer"
-                  >
-                    ‹ Batch
-                  </button>
-                  <button
-                    type="button"
-                    disabled={page >= backendPages}
-                    onClick={() => onPageChange(Math.min(backendPages, page + 1))}
-                    className="min-h-[34px] px-1.5 text-[11px] font-mono text-rose-200/65 hover:text-white disabled:opacity-35 cursor-pointer"
-                  >
-                    Batch ›
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -447,7 +463,7 @@ export default function AssetsView({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-1.5">
                     <StatusBadge value={selectedAsset.status} />
-                    <HttpStatusPill code={selectedAsset.http_status} />
+                    <HttpStatusPill code={selectedAsset.http_status} status={selectedAsset.status} />
                     <StatusBadge value={selectedAsset.source || "unknown"} />
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
