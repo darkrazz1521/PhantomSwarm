@@ -67,6 +67,7 @@ async def test_orchestrator_emits_sequential_events_and_metric_labels() -> None:
     _, queue = tracker.subscribe()
     settings = Settings(
         CRT_SH_RATE_LIMIT_SECONDS=0.0,
+        HTTP_ENFORCE_DNS_SAFETY=False,
         LLM_API_KEY="",
         TELEGRAM_BOT_TOKEN="",
         TELEGRAM_CHAT_ID="",

@@ -74,6 +74,29 @@ async def test_cve_feed_watcher_fetches_and_respects_6h_cooldown() -> None:
 
 
 @pytest.mark.asyncio
+async def test_cve_feed_watcher_sends_optional_github_token_header() -> None:
+    db = FakeMongoDatabase()
+    captured_auth: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_auth.append(request.headers.get("authorization"))
+        return httpx.Response(200, json=[])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        no_tok = CveFeedWatcherAgent(db=db, settings=Settings(GITHUB_TOKEN=""), http_client=client)
+        await no_tok.execute({})
+
+        with_tok = CveFeedWatcherAgent(
+            db=db,
+            settings=Settings(GITHUB_TOKEN="ghp_testtoken123"),
+            http_client=client,
+        )
+        await with_tok.execute({})
+
+    assert captured_auth == [None, "Bearer ghp_testtoken123"]
+
+
+@pytest.mark.asyncio
 async def test_tech_cve_matcher_correlates_and_deduplicates() -> None:
     db = FakeMongoDatabase()
     await db["assets"].insert_many(

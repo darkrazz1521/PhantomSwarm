@@ -9,6 +9,7 @@ from pymongo import UpdateOne
 from pymongo.errors import BulkWriteError
 
 from app.agents.base import BaseAgent
+from app.agents.domain_utils import is_valid_domain
 
 
 class AssetDeduplicatorAgent(BaseAgent):
@@ -23,29 +24,41 @@ class AssetDeduplicatorAgent(BaseAgent):
 
         # Deduplicate global assets by domain, while retaining each program's ownership.
         unique_by_domain: dict[str, dict[str, Any]] = {}
-        for item in candidates:
+        scope_candidates: dict[tuple[str, str], dict[str, Any]] = {}
+        invalid_candidates = 0
+        truncated_candidates = 0
+        for item in candidates[: self.settings.MAX_ASSET_CANDIDATES_PER_TICK]:
             if not isinstance(item, dict):
+                invalid_candidates += 1
                 continue
             raw_domain = item.get("domain")
             if not isinstance(raw_domain, str):
+                invalid_candidates += 1
                 continue
             domain = raw_domain.strip().lower().rstrip(".")
-            if not domain or domain in unique_by_domain:
+            program_id = str(item.get("program_id") or "").strip()
+            if not is_valid_domain(domain) or not program_id:
+                invalid_candidates += 1
                 continue
-            unique_by_domain[domain] = {
-                "domain": domain,
-                "root_domain": str(item.get("root_domain") or domain).strip().lower(),
-                "program_id": str(item.get("program_id") or ""),
-                "platform": str(item.get("platform") or "unknown"),
-                "source": str(item.get("source") or "crt.sh"),
-            }
-
-        scope_candidates: dict[tuple[str, str], dict[str, Any]] = {}
-        for item in candidates:
-            if isinstance(item, dict) and isinstance(item.get("domain"), str) and item.get("program_id"):
-                domain = item["domain"].strip().lower().rstrip(".")
-                if domain:
-                    scope_candidates[(domain, str(item["program_id"]))] = item
+            source_list = sorted({str(source) for source in (item.get("sources") or [item.get("source") or "unknown"]) if source})
+            info = unique_by_domain.setdefault(
+                domain,
+                {
+                    "domain": domain,
+                    "root_domains": set(),
+                    "program_ids": set(),
+                    "sources": set(),
+                    "root_domain": str(item.get("root_domain") or domain).strip().lower(),
+                    "program_id": program_id,
+                    "platform": str(item.get("platform") or "unknown"),
+                    "source": str(item.get("source") or "unknown"),
+                },
+            )
+            info["root_domains"].add(str(item.get("root_domain") or domain).strip().lower())
+            info["program_ids"].add(program_id)
+            info["sources"].update(source_list)
+            scope_candidates[(domain, program_id)] = {**item, "sources": source_list}
+        truncated_candidates = max(0, len(candidates) - self.settings.MAX_ASSET_CANDIDATES_PER_TICK)
         total_candidates = len(unique_by_domain)
         if total_candidates == 0:
             return {
@@ -69,13 +82,21 @@ class AssetDeduplicatorAgent(BaseAgent):
         new_docs = [
             {
                 "domain": info["domain"],
+                # Legacy primary fields remain for older downstream agents; all
+                # authoritative ownership is represented by program_ids/asset_scopes.
                 "root_domain": info["root_domain"],
                 "program_id": info["program_id"],
                 "platform": info["platform"],
                 "source": info["source"],
+                "root_domains": sorted(info["root_domains"]),
+                "program_ids": sorted(info["program_ids"]),
+                "sources": sorted(info["sources"]),
                 "is_new": True,
                 "status": "discovered",
                 "discovered_at": now,
+                "first_seen_at": now,
+                "last_seen_at": now,
+                "observation_count": 1,
                 "updated_at": now,
             }
             for domain, info in unique_by_domain.items()
@@ -96,10 +117,28 @@ class AssetDeduplicatorAgent(BaseAgent):
                 inserted_count = int(exc.details.get("nInserted", 0))
                 race_duplicates = len(write_errors)
 
+        refreshed_count = 0
+        for domain, info in unique_by_domain.items():
+            if domain not in existing_domains:
+                continue
+            await self.db["assets"].update_one(
+                {"domain": domain},
+                {
+                    "$set": {"updated_at": now, "last_seen_at": now, "is_new": False},
+                    "$inc": {"observation_count": 1},
+                    "$addToSet": {
+                        "program_ids": {"$each": sorted(info["program_ids"])},
+                        "root_domains": {"$each": sorted(info["root_domains"])},
+                        "sources": {"$each": sorted(info["sources"])},
+                    },
+                },
+            )
+            refreshed_count += 1
+
         scope_ops = [
             UpdateOne(
                 {"asset_domain": domain, "program_id": program_id},
-                {"$set": {"asset_domain": domain, "program_id": program_id, "platform": str(item.get("platform") or "unknown"), "root_domain": str(item.get("root_domain") or domain), "sources": list(item.get("sources") or [item.get("source") or "unknown"]), "last_seen_at": now}, "$setOnInsert": {"first_seen_at": now}},
+                {"$set": {"asset_domain": domain, "program_id": program_id, "platform": str(item.get("platform") or "unknown"), "root_domain": str(item.get("root_domain") or domain), "last_seen_at": now, "is_active": True}, "$setOnInsert": {"first_seen_at": now, "observation_count": 0}, "$inc": {"observation_count": 1}, "$addToSet": {"sources": {"$each": item["sources"]}}},
                 upsert=True,
             )
             for (domain, program_id), item in scope_candidates.items()
@@ -115,6 +154,9 @@ class AssetDeduplicatorAgent(BaseAgent):
             "existing_duplicates": total_duplicates,
             "new_assets_inserted": inserted_count,
             "program_asset_mappings": len(scope_ops),
+            "refreshed_assets": refreshed_count,
+            "invalid_candidates": invalid_candidates,
+            "truncated_candidates": truncated_candidates,
             "summary": (
                 f"Deduplicated {total_candidates} subdomains -> "
                 f"inserted {inserted_count} new, skipped {total_duplicates} existing"

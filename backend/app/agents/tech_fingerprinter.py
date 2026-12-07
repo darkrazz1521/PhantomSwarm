@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+import hashlib
+import json
+import re
 from typing import Any
 
 from app.agents.base import BaseAgent
 
 FingerprintRule = Callable[[dict[str, str], dict[str, str], str], bool]
+FINGERPRINT_RULES_VERSION = "2"
 
 
 def _header_contains(headers: dict[str, str], name: str, needle: str) -> bool:
@@ -85,6 +89,14 @@ _TECH_RULES: tuple[tuple[str, FingerprintRule], ...] = (
     ),
 )
 
+_EDGE_TECH = frozenset({"Cloudflare", "AWS CloudFront", "AWS S3"})
+_VERSION_PATTERNS: dict[str, re.Pattern[str]] = {
+    "Nginx": re.compile(r"nginx/?([0-9][\w.\-]+)?", re.I),
+    "Apache": re.compile(r"(?:apache|httpd)/?([0-9][\w.\-]+)?", re.I),
+    "WordPress": re.compile(r"wordpress\s*([0-9][\w.\-]+)?", re.I),
+    "Next.js": re.compile(r"next\.js\s*([0-9][\w.\-]+)?", re.I),
+}
+
 
 def fingerprint_asset_metadata(
     headers: dict[str, Any] | None,
@@ -108,6 +120,29 @@ def fingerprint_asset_metadata(
     return sorted(set(detected))
 
 
+def fingerprint_details(headers: dict[str, Any] | None, meta_tags: dict[str, Any] | None = None, body_excerpt: str | None = None) -> list[dict[str, Any]]:
+    """Return evidence-bearing fingerprints; edge detections cannot drive CVE matches."""
+    normalized_headers = {str(k).lower(): str(v) for k, v in (headers or {}).items() if v is not None}
+    normalized_meta = {str(k).lower(): str(v) for k, v in (meta_tags or {}).items() if v is not None}
+    body = body_excerpt or ""
+    details: list[dict[str, Any]] = []
+    for name in fingerprint_asset_metadata(normalized_headers, normalized_meta, body):
+        evidence = [f"header:{key}" for key, value in normalized_headers.items() if name.lower().replace(" ", "")[:5] in value.lower().replace(" ", "")]
+        if not evidence and name in {"Next.js", "React", "WordPress"}:
+            evidence = ["html/meta marker"]
+        category = "edge" if name in _EDGE_TECH else "application"
+        confidence = "medium" if name == "React" else "high"
+        raw = " ".join([*normalized_headers.values(), *normalized_meta.values(), body[:2048]])
+        match = _VERSION_PATTERNS.get(name, re.compile("$^", re.I)).search(raw)
+        details.append({"name": name, "category": category, "confidence": confidence, "version": match.group(1) if match and match.lastindex else None, "evidence": evidence[:3]})
+    return details
+
+
+def _metadata_hash(asset: dict[str, Any]) -> str:
+    payload = {"headers": asset.get("headers") or {}, "meta": asset.get("meta_tags") or {}, "body": asset.get("body_excerpt") or ""}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+
 class TechFingerprinterAgent(BaseAgent):
     """Applies rule-based fingerprinting on inspected assets and saves tech_stack."""
 
@@ -128,18 +163,22 @@ class TechFingerprinterAgent(BaseAgent):
         else:
             query = {"status": "inspected", "tech_fingerprinted_at": None}
 
-        assets = await self.db["assets"].find(query).to_list(length=50)
+        assets = await self.db["assets"].find(query).sort([("inspected_at", 1), ("domain", 1)]).to_list(length=max(1, self.settings.MAX_FINGERPRINT_ASSETS_PER_TICK))
         now = datetime.now(timezone.utc)
 
         fingerprinted_count = 0
         with_tech_count = 0
 
         for asset in assets:
-            tech_stack = fingerprint_asset_metadata(
+            metadata_hash = _metadata_hash(asset)
+            if asset.get("metadata_hash") == metadata_hash and asset.get("fingerprint_rules_version") == FINGERPRINT_RULES_VERSION:
+                continue
+            details = fingerprint_details(
                 headers=asset.get("headers"),
                 meta_tags=asset.get("meta_tags"),
                 body_excerpt=asset.get("body_excerpt"),
             )
+            tech_stack = [item["name"] for item in details]
             fingerprinted_count += 1
             if tech_stack:
                 with_tech_count += 1
@@ -149,6 +188,10 @@ class TechFingerprinterAgent(BaseAgent):
                 {
                     "$set": {
                         "tech_stack": tech_stack,
+                        "tech_fingerprints": details,
+                        "metadata_hash": metadata_hash,
+                        "fingerprint_rules_version": FINGERPRINT_RULES_VERSION,
+                        "fingerprint_status": "ok" if details else "no_match",
                         "tech_fingerprinted_at": now,
                         "updated_at": now,
                     }

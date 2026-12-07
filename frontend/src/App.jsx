@@ -62,11 +62,19 @@ const POLL_OPTIONS = [
 
 const TOAST_TTL_MS = 5500;
 
+function normalizeRoutePath(pathname) {
+  const clean = String(pathname || "/").replace(/\/+$/, "") || "/";
+  if (clean === "/workspace" || clean.startsWith("/workspace/")) return "/workspace";
+  if (clean === "/login") return "/login";
+  return "/";
+}
+
 export default function App() {
   const [authToken, setAuthTokenState] = useState(() => getAuthToken());
   const [authUsername, setAuthUsername] = useState(() => getStoredUsername());
-  const [publicScreen, setPublicScreen] = useState("home");
-  const [viewingHome, setViewingHome] = useState(false);
+  const [routePath, setRoutePath] = useState(() =>
+    normalizeRoutePath(typeof window !== "undefined" ? window.location.pathname : "/"),
+  );
 
   const [activeTab, setActiveTab] = useState("brain");
   const [selectedAgentName, setSelectedAgentName] = useState(null);
@@ -127,9 +135,38 @@ export default function App() {
     setCinemaMode(false);
     setPaletteOpen(false);
     setMobileSheetOpen(false);
-    setViewingHome(false);
     setToasts([]);
   }, []);
+
+  const navigatePath = useCallback((nextPath, replace = false) => {
+    const normalized = normalizeRoutePath(nextPath);
+    setRoutePath(normalized);
+    if (typeof window !== "undefined" && window.location.pathname !== normalized) {
+      if (replace) {
+        window.history.replaceState(null, "", normalized);
+      } else {
+        window.history.pushState(null, "", normalized);
+      }
+    }
+  }, []);
+
+  // Sync browser back/forward navigation cleanly
+  useEffect(() => {
+    const onPopState = () => {
+      setRoutePath(normalizeRoutePath(window.location.pathname));
+      setCinemaMode(false);
+      setMobileSheetOpen(false);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  // Auto-redirect /login -> /workspace if already authenticated
+  useEffect(() => {
+    if (authToken && routePath === "/login") {
+      navigatePath("/workspace", true);
+    }
+  }, [authToken, routePath, navigatePath]);
 
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
@@ -147,19 +184,19 @@ export default function App() {
   );
 
   const handleLogout = useCallback(
-    (targetPublicScreen = "home") => {
+    (targetPath = "/") => {
       clearAuthToken();
       setAuthTokenState("");
       setAuthUsername("admin");
-      setPublicScreen(targetPublicScreen);
+      navigatePath(targetPath);
       resetDashboardState();
     },
-    [resetDashboardState],
+    [navigatePath, resetDashboardState],
   );
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      handleLogout("login");
+      handleLogout("/login");
     });
     return () => setUnauthorizedHandler(null);
   }, [handleLogout]);
@@ -193,7 +230,7 @@ export default function App() {
 
   // Global keyboard shortcuts: Ctrl+K / Cmd+K for Command Palette, Escape for Cinema Mode
   useEffect(() => {
-    if (!authToken || viewingHome) return undefined;
+    if (!authToken || routePath !== "/workspace") return undefined;
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -204,7 +241,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [authToken, viewingHome, cinemaMode, paletteOpen]);
+  }, [authToken, routePath, cinemaMode, paletteOpen]);
 
   const loadHealth = useCallback(async () => {
     const start = performance.now();
@@ -329,26 +366,28 @@ export default function App() {
     ],
   );
 
+  const inWorkspace = Boolean(authToken) && routePath === "/workspace";
+
   const telemetry = useSwarmTelemetry({
-    enabled: Boolean(authToken),
+    enabled: inWorkspace,
     onTickComplete: handleTickComplete,
-    onUnauthorized: () => handleLogout("login"),
+    onUnauthorized: () => handleLogout("/login"),
   });
 
   const tickRunning = telemetry.mode === "live";
 
-  // Initial authenticated preload
+  // Initial authenticated preload (only when entering /workspace)
   useEffect(() => {
-    if (!authToken) return;
+    if (!inWorkspace) return;
     loadOverviewAndAgents();
     loadAssets(1);
     loadFindings("all");
     loadPrograms();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authToken]);
+  }, [inWorkspace]);
 
   const refreshActiveTab = useCallback(() => {
-    if (!authToken) return undefined;
+    if (!inWorkspace) return undefined;
     loadHealth();
     if (activeTab === "brain" || activeTab === "overview") return loadOverviewAndAgents();
     if (activeTab === "assets") return loadAssets(assetsPage);
@@ -357,7 +396,7 @@ export default function App() {
     if (activeTab === "programs") return loadPrograms();
     return undefined;
   }, [
-    authToken,
+    inWorkspace,
     activeTab,
     assetsPage,
     findingsFilter,
@@ -370,7 +409,7 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (!authToken) return;
+    if (!inWorkspace) return;
     if (activeTab === "reports" && !reportsData) {
       loadReports();
     } else if (activeTab === "assets" && !assetsData) {
@@ -381,7 +420,7 @@ export default function App() {
       loadPrograms();
     }
   }, [
-    authToken,
+    inWorkspace,
     activeTab,
     reportsData,
     assetsData,
@@ -396,29 +435,35 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (!authToken || !pollInterval) return undefined;
+    if (!inWorkspace || !pollInterval) return undefined;
     const id = setInterval(() => {
       refreshActiveTab();
     }, pollInterval);
     return () => clearInterval(id);
-  }, [authToken, pollInterval, refreshActiveTab]);
+  }, [inWorkspace, pollInterval, refreshActiveTab]);
 
-  const handleNavigateTab = useCallback((tabId, optionalAssetQuery = "") => {
-    setViewingHome(false);
-    if (tabId !== "brain") setCinemaMode(false);
-    setActiveTab(tabId);
-    if (tabId === "assets" && optionalAssetQuery) {
-      setAssetsInitialSearch(optionalAssetQuery);
-    }
-    setMobileSheetOpen(false);
-  }, []);
+  const handleNavigateTab = useCallback(
+    (tabId, optionalAssetQuery = "") => {
+      navigatePath("/workspace");
+      if (tabId !== "brain") setCinemaMode(false);
+      setActiveTab(tabId);
+      if (tabId === "assets" && optionalAssetQuery) {
+        setAssetsInitialSearch(optionalAssetQuery);
+      }
+      setMobileSheetOpen(false);
+    },
+    [navigatePath],
+  );
 
-  const handleInspectAgent = useCallback((agentName) => {
-    setViewingHome(false);
-    setActiveTab("brain");
-    setSelectedAgentName(agentName);
-    setMobileSheetOpen(false);
-  }, []);
+  const handleInspectAgent = useCallback(
+    (agentName) => {
+      navigatePath("/workspace");
+      setActiveTab("brain");
+      setSelectedAgentName(agentName);
+      setMobileSheetOpen(false);
+    },
+    [navigatePath],
+  );
 
   const handleRunTick = async () => {
     if (telemetry.mode === "live") return;
@@ -494,43 +539,31 @@ export default function App() {
   const handleLoginSuccess = (token, username) => {
     setAuthTokenState(token);
     setAuthUsername(username || "admin");
-    setViewingHome(false);
     setActiveTab("brain");
+    navigatePath("/workspace");
     showToast("success", "Authenticated", `Operator ${username || "admin"} connected.`);
   };
 
-  // Unauthenticated Public Flow: HomePage <-> LoginPage
-  if (!authToken) {
-    if (publicScreen === "login") {
-      return (
-        <LoginPage
-          onLoginSuccess={handleLoginSuccess}
-          onBackHome={() => setPublicScreen("home")}
-        />
-      );
-    }
+  // Root (/) ALWAYS renders HomePage first even if token exists in localStorage
+  if (routePath === "/") {
     return (
       <HomePage
         health={health}
-        isAuthenticated={false}
-        onOpenLogin={() => setPublicScreen("login")}
-        onEnterMissionControl={() => setPublicScreen("login")}
+        isAuthenticated={Boolean(authToken)}
+        onOpenLogin={() => navigatePath(authToken ? "/workspace" : "/login")}
+        onEnterMissionControl={() => navigatePath(authToken ? "/workspace" : "/login")}
         canInstall={Boolean(deferredInstallPrompt)}
         onInstallApp={handleInstallApp}
       />
     );
   }
 
-  // Authenticated operator temporarily viewing Home Showcase
-  if (viewingHome) {
+  // Dedicated /login or /workspace while unauthenticated -> LoginPage
+  if (!authToken || routePath === "/login") {
     return (
-      <HomePage
-        health={health}
-        isAuthenticated
-        onOpenLogin={() => setViewingHome(false)}
-        onEnterMissionControl={() => setViewingHome(false)}
-        canInstall={Boolean(deferredInstallPrompt)}
-        onInstallApp={handleInstallApp}
+      <LoginPage
+        onLoginSuccess={handleLoginSuccess}
+        onBackHome={() => navigatePath("/")}
       />
     );
   }
@@ -544,7 +577,7 @@ export default function App() {
         type="button"
         onClick={() => {
           setCinemaMode(false);
-          setViewingHome(true);
+          navigatePath("/");
         }}
         className="h-16 px-5 flex items-center gap-3 border-b border-rose-200/12 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
       >
@@ -596,7 +629,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setCinemaMode(false);
-              setViewingHome(true);
+              navigatePath("/");
             }}
             className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-mono text-rose-200/60 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
           >
@@ -643,15 +676,15 @@ export default function App() {
         onInspectAgent={handleInspectAgent}
         onGoHome={() => {
           setCinemaMode(false);
-          setViewingHome(true);
+          navigatePath("/");
         }}
         onRunTick={handleRunTick}
         onToggleCinemaMode={() => {
-          setViewingHome(false);
+          navigatePath("/workspace");
           setActiveTab("brain");
           setCinemaMode((prev) => !prev);
         }}
-        onLogout={() => handleLogout("home")}
+        onLogout={() => handleLogout("/")}
       />
 
       {/* Desktop Sidebar (lg and above, hidden during Zen Cinema Mode) */}
@@ -808,7 +841,7 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => handleLogout("home")}
+                onClick={() => handleLogout("/")}
                 title="Sign Out"
                 className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/15 bg-[#120B1C] hover:border-rose-400/45 hover:bg-rose-500/12 text-rose-200/80 hover:text-rose-200 text-xs font-medium transition-colors cursor-pointer"
               >
@@ -857,6 +890,7 @@ export default function App() {
                   agentsData={agentsData}
                   assetsData={assetsData}
                   findingsData={findingsData}
+                  telemetry={telemetry}
                   loading={overviewLoading}
                   error={overviewError}
                   togglingAgent={togglingAgent}
@@ -1037,7 +1071,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setMobileSheetOpen(false);
-                    setViewingHome(true);
+                    navigatePath("/");
                   }}
                   className="flex items-center gap-2.5 p-3.5 rounded-2xl border bg-[#07040C]/80 border-rose-200/12 text-rose-100 text-left text-xs font-medium cursor-pointer"
                 >
@@ -1060,7 +1094,7 @@ export default function App() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleLogout("home")}
+                    onClick={() => handleLogout("/")}
                     className="flex items-center gap-2.5 p-3.5 rounded-2xl border bg-rose-500/10 border-rose-400/30 text-rose-200 text-left text-xs font-medium cursor-pointer"
                   >
                     <LogOut className="w-4 h-4 text-rose-300 shrink-0" />
@@ -1098,7 +1132,7 @@ export default function App() {
               {deferredInstallPrompt && (
                 <button
                   type="button"
-                  onClick={() => handleLogout("home")}
+                  onClick={() => handleLogout("/")}
                   className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/12 text-rose-200 text-xs font-semibold cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />

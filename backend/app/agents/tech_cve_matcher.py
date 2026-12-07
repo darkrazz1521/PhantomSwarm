@@ -58,7 +58,7 @@ class TechCveMatcherAgent(BaseAgent):
             self.db["assets"]
             .find(
                 {"status": "inspected"},
-                {"_id": 0, "domain": 1, "program_id": 1, "tech_stack": 1},
+                {"_id": 0, "domain": 1, "program_id": 1, "tech_stack": 1, "tech_fingerprints": 1},
             )
             .to_list(length=500)
         )
@@ -92,6 +92,9 @@ class TechCveMatcherAgent(BaseAgent):
 
         for asset in assets:
             tech_stack = asset.get("tech_stack") or []
+            structured = asset.get("tech_fingerprints") or []
+            if structured:
+                tech_stack = [item.get("name") for item in structured if isinstance(item, dict) and item.get("category") != "edge" and item.get("confidence") == "high" and item.get("name")]
             if not tech_stack:
                 continue
             assets_with_tech += 1

@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import html
+import ipaddress
+import re
+import socket
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from typing import Any
 
 import httpx
+from urllib.parse import urlsplit
 
 from app.agents.base import BaseAgent
 from app.agents.domain_utils import is_valid_domain
@@ -16,6 +20,8 @@ from app.config import Settings
 
 DEFAULT_USER_AGENT = "PhantomSwarm/1.0 (passive-osint)"
 _BODY_EXCERPT_LIMIT = 16384
+_SENSITIVE_HEADERS = frozenset({"set-cookie", "authorization", "proxy-authorization", "cookie"})
+_SECRET_RE = re.compile(r"(?i)(api[_-]?key|token|secret|password)\s*[=:]\s*[^\s<>'\"]+")
 
 
 class _HeadMetadataParser(HTMLParser):
@@ -69,6 +75,8 @@ def _normalize_headers(headers: httpx.Headers) -> dict[str, str]:
     normalized: dict[str, str] = {}
     for key, value in headers.items():
         k_lower = key.lower()
+        if k_lower in _SENSITIVE_HEADERS:
+            continue
         val = value[:1024]
         if k_lower in normalized:
             combined = f"{normalized[k_lower]}, {val}"
@@ -106,7 +114,7 @@ class HttpMetadataReaderAgent(BaseAgent):
             url,
             timeout=timeout,
             headers={"User-Agent": DEFAULT_USER_AGENT},
-            follow_redirects=True,
+            follow_redirects=False,
         ) as response:
             chunks = bytearray()
             async for chunk in response.aiter_bytes(chunk_size=16384):
@@ -117,9 +125,11 @@ class HttpMetadataReaderAgent(BaseAgent):
 
             raw_bytes = bytes(chunks)
             encoding = response.encoding or "utf-8"
-            body_text = raw_bytes.decode(encoding, errors="replace")
+            content_type = response.headers.get("content-type", "").lower()
+            body_text = raw_bytes.decode(encoding, errors="replace") if ("text/" in content_type or "html" in content_type or "json" in content_type) else ""
             headers = _normalize_headers(response.headers)
             title, meta_tags, excerpt = parse_html_metadata(body_text)
+            excerpt = _SECRET_RE.sub("[REDACTED]", excerpt)
             return (
                 response.status_code,
                 headers,
@@ -128,6 +138,16 @@ class HttpMetadataReaderAgent(BaseAgent):
                 excerpt,
                 str(response.url),
             )
+
+    async def _is_safe_host(self, host: str) -> bool:
+        if not self.settings.HTTP_ENFORCE_DNS_SAFETY:
+            return True
+        try:
+            records = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            addresses = {row[4][0] for row in records}
+            return bool(addresses) and all(not (ipaddress.ip_address(address).is_private or ipaddress.ip_address(address).is_loopback or ipaddress.ip_address(address).is_link_local or ipaddress.ip_address(address).is_multicast or ipaddress.ip_address(address).is_reserved) for address in addresses)
+        except (socket.gaierror, ValueError):
+            return False
 
     async def _probe_domain(
         self,
@@ -151,9 +171,16 @@ class HttpMetadataReaderAgent(BaseAgent):
         for scheme in ("https", "http"):
             url = f"{scheme}://{domain}"
             try:
-                status_code, headers, title, meta_tags, excerpt, final_url = (
-                    await self._fetch_limited(client, url)
-                )
+                if not await self._is_safe_host(domain):
+                    raise httpx.RequestError("Unsafe or unresolvable DNS target")
+                for _ in range(max(0, self.settings.HTTP_PROBE_MAX_REDIRECTS) + 1):
+                    status_code, headers, title, meta_tags, excerpt, final_url = await self._fetch_limited(client, url)
+                    if status_code not in {301, 302, 303, 307, 308} or "location" not in headers:
+                        break
+                    next_url = httpx.URL(url).join(headers["location"])
+                    if next_url.host != domain or not await self._is_safe_host(next_url.host):
+                        raise httpx.RequestError("Redirect leaves authorized safe host")
+                    url = str(next_url)
                 return {
                     "domain": domain,
                     "http_status": status_code,
@@ -189,7 +216,7 @@ class HttpMetadataReaderAgent(BaseAgent):
 
         cursor = (
             self.db["assets"]
-            .find({"status": "discovered"})
+            .find({"status": {"$in": ["discovered", "retry_pending"]}})
             .sort([("discovered_at", 1)])
             .limit(limit)
         )
@@ -214,9 +241,11 @@ class HttpMetadataReaderAgent(BaseAgent):
             )
 
         try:
-            probe_results = await asyncio.gather(
-                *(self._probe_domain(client, asset["domain"]) for asset in assets)
-            )
+            semaphore = asyncio.Semaphore(max(1, self.settings.MAX_CONCURRENT_PROBES))
+            async def bounded(asset: dict[str, Any]) -> dict[str, Any]:
+                async with semaphore:
+                    return await self._probe_domain(client, asset["domain"])
+            probe_results = await asyncio.gather(*(bounded(asset) for asset in assets))
         finally:
             if owns_client:
                 await client.aclose()
@@ -246,10 +275,11 @@ class HttpMetadataReaderAgent(BaseAgent):
                         "final_url": result["final_url"],
                         "scheme_used": result["scheme_used"],
                         "probe_error": result["probe_error"],
-                        "status": "inspected",
+                        "status": "inspected" if result["http_status"] is not None else "retry_pending",
                         "inspected_at": now,
                         "updated_at": now,
-                    }
+                    },
+                    "$inc": {"probe_attempts": 1},
                 },
             )
 

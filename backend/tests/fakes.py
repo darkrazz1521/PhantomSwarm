@@ -260,8 +260,10 @@ class FakeCollection:
                     updated[k] = updated.get(k, 0) + v
                 for k, v in update.get("$addToSet", {}).items():
                     lst = list(updated.get(k) or [])
-                    if v not in lst:
-                        lst.append(copy.deepcopy(v))
+                    values = v.get("$each", []) if isinstance(v, dict) and "$each" in v else [v]
+                    for value in values:
+                        if value not in lst:
+                            lst.append(copy.deepcopy(value))
                     updated[k] = lst
                 for k, v in update.get("$pull", {}).items():
                     lst = list(updated.get(k) or [])
@@ -288,11 +290,22 @@ class FakeCollection:
         for k, v in update.get("$inc", {}).items():
             new_doc[k] = new_doc.get(k, 0) + v
         for k, v in update.get("$addToSet", {}).items():
-            new_doc[k] = [copy.deepcopy(v)]
+            values = v.get("$each", []) if isinstance(v, dict) and "$each" in v else [v]
+            new_doc[k] = [copy.deepcopy(value) for value in values]
         for k in update.get("$pull", {}):
             new_doc.setdefault(k, [])
         inserted_id = await self.insert_one(new_doc)
         return _FakeUpdateResult(matched_count=0, modified_count=0, upserted_id=inserted_id)
+
+    async def update_many(self, filt: dict[str, Any], update: dict[str, Any]) -> _FakeUpdateResult:
+        matched = modified = 0
+        for row in list(self.docs):
+            if not _matches_filter(row, filt):
+                continue
+            matched += 1
+            result = await self.update_one({"_id": row["_id"]}, update)
+            modified += result.modified_count
+        return _FakeUpdateResult(matched_count=matched, modified_count=modified)
 
     async def bulk_write(
         self,

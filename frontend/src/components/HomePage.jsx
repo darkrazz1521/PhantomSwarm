@@ -600,7 +600,10 @@ export default function HomePage({
               >
                 ●
               </span>
-              <span>{isOnline ? "Online · 16 Agents" : "Standby · Syncing"}</span>
+              <span>
+                {isOnline ? "Online · 16 Agents" : "Standby · Syncing"}
+                {isAuthenticated ? " · Session Active" : ""}
+              </span>
             </span>
 
             {canInstall && (
@@ -628,7 +631,7 @@ export default function HomePage({
                 }}
               />
               <span className="relative z-10 inline-flex items-center gap-1.5 rounded-full bg-[#0D0617]/90 backdrop-blur-xl px-4 py-1.5 text-xs font-medium text-rose-50 group-hover:bg-[#170B28]/90 transition-colors">
-                <span>{isAuthenticated ? "Mission Control" : "Enter Core"}</span>
+                <span>{isAuthenticated ? "Open Workspace" : "Enter Core"}</span>
                 <ArrowRight className="w-3.5 h-3.5 text-rose-300 group-hover:translate-x-0.5 transition-transform" />
               </span>
             </button>
@@ -944,7 +947,7 @@ export default function HomePage({
           <div className="relative z-10 flex justify-center">
             <MagneticMirrorButton onClick={handlePrimaryAction} className="w-full sm:w-auto">
               <span>
-                {isAuthenticated ? "Return to Mission Control" : "Enter Mission Control"}
+                {isAuthenticated ? "Open Workspace" : "Enter Mission Control"}
               </span>
               <ArrowRight className="w-4 h-4 text-rose-300 group-hover:translate-x-0.5 transition-transform" />
             </MagneticMirrorButton>

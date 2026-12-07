@@ -42,12 +42,18 @@ class Settings(BaseSettings):
     MAX_CRT_RECORDS_PER_DOMAIN: int = 2_000
     MAX_SUBDOMAINS_PER_DOMAIN: int = 1_000
     SCOPE_LEASE_SECONDS: int = 120
+    MAX_ASSET_CANDIDATES_PER_TICK: int = 2_000
     HTTP_TIMEOUT_SECONDS: float = 20.0
 
     # Squad 2 settings
     HTTP_PROBE_TIMEOUT_SECONDS: float = 8.0
     MAX_ASSETS_PER_TICK: int = 5
+    MAX_FINGERPRINT_ASSETS_PER_TICK: int = 50
     MAX_PROBE_BYTES: int = 102400  # 100 KB
+    MAX_CONCURRENT_PROBES: int = 3
+    HTTP_PROBE_MAX_REDIRECTS: int = 3
+    HTTP_PROBE_MAX_RETRIES: int = 3
+    HTTP_ENFORCE_DNS_SAFETY: bool = True
     ARCHIVE_ASSETS_PER_TICK: int = 2
     WAYBACK_LIMIT: int = 50
     WAYBACK_TIMEOUT_SECONDS: float = 5.0
@@ -55,6 +61,7 @@ class Settings(BaseSettings):
     # Squad 3 settings
     CVE_FEED_URL: str = "https://api.github.com/advisories?per_page=20&severity=high"
     CVE_REFRESH_HOURS: int = 6
+    GITHUB_TOKEN: str = ""
     MAX_FINDINGS_PER_TICK: int = 5
     LLM_API_KEY: str = ""
     LLM_API_URL: str = "https://api.groq.com/openai/v1/chat/completions"

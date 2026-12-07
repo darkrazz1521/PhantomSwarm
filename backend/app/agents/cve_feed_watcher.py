@@ -104,15 +104,20 @@ class CveFeedWatcherAgent(BaseAgent):
                 headers={"User-Agent": DEFAULT_USER_AGENT},
             )
 
+        req_headers = {
+            "User-Agent": DEFAULT_USER_AGENT,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        github_token = self.settings.GITHUB_TOKEN.strip()
+        if github_token:
+            req_headers["Authorization"] = f"Bearer {github_token}"
+
         try:
             response = await client.get(
                 self.settings.CVE_FEED_URL,
                 timeout=httpx.Timeout(self.settings.HTTP_TIMEOUT_SECONDS),
-                headers={
-                    "User-Agent": DEFAULT_USER_AGENT,
-                    "Accept": "application/vnd.github+json",
-                    "X-GitHub-Api-Version": "2022-11-28",
-                },
+                headers=req_headers,
             )
             response.raise_for_status()
             advisories = response.json()

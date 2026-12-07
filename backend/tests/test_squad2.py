@@ -61,7 +61,7 @@ async def test_http_metadata_reader_probes_max_5_falls_back_to_http_and_caps_100
             raise httpx.ReadTimeout("timed out", request=request)
         return httpx.Response(200, headers={"Server": "Apache"}, text="<title>OK</title>")
 
-    settings = Settings(MAX_ASSETS_PER_TICK=5, HTTP_PROBE_TIMEOUT_SECONDS=8.0, MAX_PROBE_BYTES=102400)
+    settings = Settings(MAX_ASSETS_PER_TICK=5, HTTP_PROBE_TIMEOUT_SECONDS=8.0, MAX_PROBE_BYTES=102400, HTTP_ENFORCE_DNS_SAFETY=False)
     ctx: dict[str, Any] = {}
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         res = await HttpMetadataReaderAgent(db=db, settings=settings, http_client=client).execute(ctx)
@@ -89,9 +89,9 @@ async def test_http_metadata_reader_probes_max_5_falls_back_to_http_and_caps_100
     assert s1["http_status"] == 403
     assert s1["scheme_used"] == "http"
 
-    # s2 timed out on both https and http, still transitions to inspected.
+    # s2 timed out on both https and http, remains retryable.
     s2 = (await db["assets"].find({"domain": "s2.example.com"}).to_list(1))[0]
-    assert s2["status"] == "inspected"
+    assert s2["status"] == "retry_pending"
     assert s2["http_status"] is None
 
 

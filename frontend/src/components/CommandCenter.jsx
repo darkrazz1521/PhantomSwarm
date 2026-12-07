@@ -1,29 +1,24 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Activity,
-  ArrowUpRight,
+  ArrowRight,
   ChevronDown,
   ChevronRight,
   Cpu,
   FileText,
-  Flame,
   Globe,
   Layers,
   Radar,
   ShieldAlert,
   Terminal,
-  Zap,
 } from "lucide-react";
 import {
   CopyButton,
   CountUpNumber,
   EmptyState,
   ErrorBanner,
-  MirrorGlassCard,
   SeverityBadge,
   SkeletonLoader,
-  StatusBadge,
   formatAgentTitle,
   formatDurationMs,
   formatTimestamp,
@@ -32,305 +27,68 @@ import {
 const SQUAD_META = [
   {
     key: "squad_1",
+    index: "01",
+    shortCode: "S1",
     shortLabel: "Discovery",
-    label: "Squad 1: Discovery",
-    badge: "SQ1",
-    accent: "text-rose-300 border-rose-400/35 bg-rose-500/12",
-    barColor: "bg-rose-400",
-    glowClass: "shadow-[0_0_24px_rgba(244,63,94,0.22)] border-rose-400/50",
+    label: "01 Discovery",
+    dotColor: "bg-rose-400",
+    textAccent: "text-rose-300",
+    barLeft: "border-l-rose-400/80",
+    accentHex: "#FB7185",
   },
   {
     key: "squad_2",
+    index: "02",
+    shortCode: "S2",
     shortLabel: "Surface Intel",
-    label: "Squad 2: Surface Intel",
-    badge: "SQ2",
-    accent: "text-sky-300 border-sky-400/35 bg-sky-400/12",
-    barColor: "bg-sky-400",
-    glowClass: "shadow-[0_0_24px_rgba(56,189,248,0.22)] border-sky-400/50",
+    label: "02 Surface Intel",
+    dotColor: "bg-sky-400",
+    textAccent: "text-sky-300",
+    barLeft: "border-l-sky-400/80",
+    accentHex: "#38BDF8",
   },
   {
     key: "squad_3",
-    shortLabel: "Advisory",
-    label: "Squad 3: Advisory & Triage",
-    badge: "SQ3",
-    accent: "text-purple-300 border-purple-400/35 bg-purple-500/12",
-    barColor: "bg-purple-400",
-    glowClass: "shadow-[0_0_24px_rgba(192,132,252,0.22)] border-purple-400/50",
+    index: "03",
+    shortCode: "S3",
+    shortLabel: "Advisory & Triage",
+    label: "03 Advisory & Triage",
+    dotColor: "bg-purple-400",
+    textAccent: "text-purple-300",
+    barLeft: "border-l-purple-400/80",
+    accentHex: "#C084FC",
   },
   {
     key: "squad_4",
-    shortLabel: "Reporting",
-    label: "Squad 4: Reporting & Alerts",
-    badge: "SQ4",
-    accent: "text-amber-300 border-amber-400/35 bg-amber-400/12",
-    barColor: "bg-amber-400",
-    glowClass: "shadow-[0_0_24px_rgba(251,191,36,0.22)] border-amber-400/50",
+    index: "04",
+    shortCode: "S4",
+    shortLabel: "Reporting & Alerts",
+    label: "04 Reporting & Alerts",
+    dotColor: "bg-amber-400",
+    textAccent: "text-amber-300",
+    barLeft: "border-l-amber-400/80",
+    accentHex: "#FBBF24",
   },
 ];
 
-const SQUAD_BADGE_MAP = Object.fromEntries(SQUAD_META.map((s) => [s.key, s]));
+const SQUAD_MAP = Object.fromEntries(SQUAD_META.map((s) => [s.key, s]));
 const HIGH_SIGNAL_DOMAIN_RE = /(?:^|\.)(dev|stage|staging|hml|admin|api)(?:[-.]|$)/i;
 
-const matrixVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.035 },
-  },
-};
-
-const cardVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
-  },
-};
-
-function PipelineVisualizer({ squads, tickRunning }) {
-  const [pulseStage, setPulseStage] = useState(0);
-
-  useEffect(() => {
-    if (!tickRunning) {
-      setPulseStage(0);
-      return undefined;
-    }
-    const interval = setInterval(() => {
-      setPulseStage((prev) => (prev + 1) % 4);
-    }, 620);
-    return () => clearInterval(interval);
-  }, [tickRunning]);
-
-  return (
-    <MirrorGlassCard disableTilt className="p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5 sm:mb-4">
-        <div className="flex items-center gap-2 min-w-0">
-          <Zap
-            className={`w-4 h-4 shrink-0 ${
-              tickRunning ? "text-rose-300 animate-pulse" : "text-purple-300"
-            }`}
-          />
-          <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.14em] text-rose-200/80 font-semibold truncate">
-            Autonomous Recon Pipeline
-          </span>
-        </div>
-        <span className="text-[10px] sm:text-[11px] font-mono text-rose-200/55">
-          {tickRunning ? "Cascading..." : "4 Synchronized Stages"}
-        </span>
-      </div>
-
-      {/* Compact 2x2 on Mobile, 7-slot horizontal beam flow on md+ */}
-      <div className="grid grid-cols-2 md:grid-cols-7 items-center gap-2.5">
-        {SQUAD_META.map((squad, idx) => {
-          const list = Array.isArray(squads?.[squad.key]) ? squads[squad.key] : [];
-          const activeCount = list.filter((a) => a.enabled).length;
-          const hasErrors = list.some((a) => a.enabled && a.last_status === "error");
-          const stageHighlighted = tickRunning && pulseStage === idx;
-
-          return (
-            <React.Fragment key={squad.key}>
-              <motion.div
-                animate={{
-                  scale: stageHighlighted ? 1.02 : 1,
-                  y: stageHighlighted ? -2 : 0,
-                }}
-                transition={{ duration: 0.2 }}
-                className={`px-3 py-2.5 rounded-xl border bg-[#07040C]/80 transition-all ${
-                  stageHighlighted
-                    ? squad.glowClass
-                    : hasErrors
-                    ? "border-rose-500/40"
-                    : "border-rose-200/12"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${squad.accent}`}>
-                    {squad.badge}
-                  </span>
-                  <span className="text-[11px] font-mono text-rose-200/65 tabular-nums">
-                    {activeCount}/{list.length || 4}
-                  </span>
-                </div>
-                <div className="text-xs font-semibold text-rose-50 mt-1.5 truncate">
-                  {squad.shortLabel}
-                </div>
-                <div className="mt-2 flex items-center gap-1">
-                  {(list.length ? list : Array.from({ length: 4 })).map((agent, i) => {
-                    const enabled = agent ? agent.enabled : true;
-                    const err = agent?.last_status === "error";
-                    return (
-                      <span
-                        key={agent?.name || i}
-                        className={`h-1 flex-1 rounded-full transition-colors ${
-                          !enabled ? "bg-slate-800" : err ? "bg-rose-400" : squad.barColor
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              </motion.div>
-
-              {idx < SQUAD_META.length - 1 && (
-                <div className="hidden md:flex items-center justify-center px-0.5">
-                  <svg viewBox="0 0 80 16" className="w-full h-4 overflow-visible">
-                    <line
-                      x1="4"
-                      y1="8"
-                      x2="70"
-                      y2="8"
-                      stroke={tickRunning ? "rgba(251, 113, 133, 0.72)" : "rgba(253, 242, 248, 0.16)"}
-                      strokeWidth="1.5"
-                      strokeDasharray="4 4"
-                    />
-                    <polygon
-                      points="70,4 78,8 70,12"
-                      fill={tickRunning ? "#FB7185" : "rgba(253, 242, 248, 0.28)"}
-                    />
-                    {tickRunning && (
-                      <motion.circle
-                        r="3"
-                        cy="8"
-                        fill="#38BDF8"
-                        initial={{ cx: 4, opacity: 0.25 }}
-                        animate={{ cx: 70, opacity: [0.3, 1, 0.3] }}
-                        transition={{ duration: 0.75, repeat: Infinity, ease: "easeInOut" }}
-                      />
-                    )}
-                  </svg>
-                </div>
-              )}
-            </React.Fragment>
-          );
-        })}
-      </div>
-    </MirrorGlassCard>
-  );
-}
-
-function HotTargetsSpotlight({ assetsData, findingsData, onNavigateTab }) {
-  const hotFindings = useMemo(() => {
-    const items = Array.isArray(findingsData?.items) ? findingsData.items : [];
-    return items
-      .filter((f) => Number(f.cvss_score) >= 7.0 || ["high", "critical"].includes(f.severity))
-      .slice(0, 4);
-  }, [findingsData]);
-
-  const hotDomains = useMemo(() => {
-    const items = Array.isArray(assetsData?.items) ? assetsData.items : [];
-    return items.filter((a) => HIGH_SIGNAL_DOMAIN_RE.test(String(a.domain || ""))).slice(0, 5);
-  }, [assetsData]);
-
-  return (
-    <MirrorGlassCard disableTilt className="p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-center justify-center shrink-0">
-            <Flame className="w-4 h-4 text-rose-300" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-xs font-mono uppercase tracking-[0.14em] text-rose-200 font-semibold">
-              Hot Targets Spotlight
-            </h2>
-            <p className="text-[11px] text-rose-100/55 break-words">
-              High-CVSS findings (≥7.0) and privileged subdomains (`dev`, `stage`, `hml`, `admin`, `api`)
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => onNavigateTab?.("findings")}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#07040C]/80 hover:bg-[#191026] border border-rose-200/15 text-[11px] font-mono text-rose-200 transition-colors cursor-pointer"
-          >
-            Triage <ArrowUpRight className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab?.("assets")}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#07040C]/80 hover:bg-[#191026] border border-rose-200/15 text-[11px] font-mono text-sky-200 transition-colors cursor-pointer"
-          >
-            Assets <ArrowUpRight className="w-3 h-3" />
-          </button>
-        </div>
-      </div>
-
-      {hotFindings.length === 0 && hotDomains.length === 0 ? (
-        <div className="px-4 py-4 rounded-xl bg-[#07040C]/70 border border-rose-200/10 text-xs font-mono text-rose-200/55">
-          No high-severity CVEs or privileged `dev`/`stage`/`admin`/`api` subdomains flagged yet.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="space-y-2 min-w-0">
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-rose-300/80">
-              High-Impact Findings ({hotFindings.length})
-            </span>
-            {hotFindings.length === 0 ? (
-              <div className="px-3 py-3 rounded-xl bg-[#07040C]/70 border border-rose-200/10 text-xs font-mono text-rose-200/45">
-                No findings ≥ 7.0 CVSS currently queued.
-              </div>
-            ) : (
-              hotFindings.map((f) => (
-                <button
-                  key={f.id || f._id || f.title}
-                  type="button"
-                  onClick={() => onNavigateTab?.("findings")}
-                  className="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[#07040C]/75 hover:bg-rose-500/10 border border-rose-200/12 hover:border-rose-400/35 text-left transition-all cursor-pointer"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium text-rose-50 truncate">{f.title}</p>
-                    <p className="text-[11px] font-mono text-sky-300/90 truncate mt-0.5">
-                      {f.asset_domain}
-                    </p>
-                  </div>
-                  <div className="shrink-0">
-                    <SeverityBadge severity={f.severity} cvssScore={f.cvss_score} />
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-
-          <div className="space-y-2 min-w-0">
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-sky-300/80">
-              Elevated Target Domains ({hotDomains.length})
-            </span>
-            {hotDomains.length === 0 ? (
-              <div className="px-3 py-3 rounded-xl bg-[#07040C]/70 border border-rose-200/10 text-xs font-mono text-rose-200/45">
-                No dev/stage/admin/api subdomains matched in recent batch.
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {hotDomains.map((a) => (
-                  <button
-                    key={a.id || a._id || a.domain}
-                    type="button"
-                    onClick={() => onNavigateTab?.("assets", a.domain)}
-                    className="max-w-full inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#07040C]/80 hover:bg-sky-400/10 border border-rose-200/15 hover:border-sky-400/40 text-xs font-mono text-rose-100 transition-all cursor-pointer"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
-                    <span className="truncate">{a.domain}</span>
-                    {a.http_status && (
-                      <span className="text-[10px] text-sky-300/85 tabular-nums shrink-0">
-                        {a.http_status}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </MirrorGlassCard>
-  );
-}
+const LOG_FILTERS = [
+  { id: "all", label: "All" },
+  { id: "errors", label: "Errors" },
+  { id: "squad_1", label: "S1" },
+  { id: "squad_2", label: "S2" },
+  { id: "squad_3", label: "S3" },
+  { id: "squad_4", label: "S4" },
+];
 
 export default function CommandCenter({
   overview,
   agentsData,
   assetsData,
   findingsData,
+  telemetry,
   loading,
   error,
   togglingAgent,
@@ -340,7 +98,47 @@ export default function CommandCenter({
   onInspectAgent,
   onRetry,
 }) {
+  const [selectedSquad, setSelectedSquad] = useState("squad_1");
+  const [logFilter, setLogFilter] = useState("all");
   const [expandedLogIds, setExpandedLogIds] = useState({});
+  const [expandedErrorAgents, setExpandedErrorAgents] = useState({});
+
+  const squads = agentsData?.squads || {};
+  const logs = overview?.agent_logs || [];
+  const nodeStates = telemetry?.nodeStates || {};
+  const activeAgent = telemetry?.activeAgent || null;
+
+  const hotFindings = useMemo(() => {
+    const items = Array.isArray(findingsData?.items) ? findingsData.items : [];
+    return items
+      .filter((f) => Number(f.cvss_score) >= 7.0 || ["high", "critical"].includes(f.severity))
+      .slice(0, 4);
+  }, [findingsData]);
+
+  const hotDomains = useMemo(() => {
+    const items = Array.isArray(assetsData?.items) ? assetsData.items : [];
+    return items.filter((a) => HIGH_SIGNAL_DOMAIN_RE.test(String(a.domain || ""))).slice(0, 6);
+  }, [assetsData]);
+
+  const allAgents = useMemo(() => {
+    const list = [];
+    SQUAD_META.forEach((sq) => {
+      const arr = Array.isArray(squads[sq.key]) ? squads[sq.key] : [];
+      arr.forEach((ag) => list.push({ ...ag, squadMeta: sq }));
+    });
+    return list;
+  }, [squads]);
+
+  const displayedAgents = useMemo(() => {
+    if (selectedSquad === "all") return allAgents;
+    return allAgents.filter((ag) => ag.squad === selectedSquad || ag.squadMeta.key === selectedSquad);
+  }, [allAgents, selectedSquad]);
+
+  const filteredLogs = useMemo(() => {
+    if (logFilter === "all") return logs;
+    if (logFilter === "errors") return logs.filter((l) => l.status === "error");
+    return logs.filter((l) => l.squad === logFilter);
+  }, [logs, logFilter]);
 
   if (loading && !overview && !agentsData) {
     return <SkeletonLoader variant="command-center" />;
@@ -350,6 +148,10 @@ export default function CommandCenter({
     setExpandedLogIds((prev) => ({ ...prev, [logKey]: !prev[logKey] }));
   };
 
+  const toggleErrorExpand = (agentName) => {
+    setExpandedErrorAgents((prev) => ({ ...prev, [agentName]: !prev[agentName] }));
+  };
+
   const totalAssets = overview?.total_assets ?? 0;
   const newAssets = overview?.new_assets ?? 0;
   const triagedCount = overview?.triaged_findings_count ?? 0;
@@ -357,26 +159,24 @@ export default function CommandCenter({
   const activeAgents = overview?.active_agents_count ?? agentsData?.active_agents ?? 16;
   const totalAgents = overview?.total_agents_count ?? agentsData?.total_agents ?? 16;
 
-  const kpis = [
+  const ribbonMetrics = [
     {
       label: "Programs",
       value: overview?.programs_count ?? 0,
       sub: "HackerOne / Bugcrowd",
       icon: Layers,
       accent: "text-rose-300",
-      cornerGlow: "bg-rose-500/20",
       barPct: Math.min(100, (overview?.programs_count ?? 0) * 5),
-      barClass: "bg-rose-400",
+      barClass: "from-rose-400 to-pink-400",
     },
     {
-      label: "In-Scope",
+      label: "In-Scope Domains",
       value: overview?.in_scope_domains_count ?? 0,
       sub: "Root watch targets",
       icon: Globe,
       accent: "text-sky-300",
-      cornerGlow: "bg-sky-400/20",
       barPct: Math.min(100, (overview?.in_scope_domains_count ?? 0) * 4),
-      barClass: "bg-sky-400",
+      barClass: "from-sky-400 to-cyan-300",
     },
     {
       label: "Total Assets",
@@ -384,22 +184,20 @@ export default function CommandCenter({
       sub: `${newAssets} newly found`,
       icon: Radar,
       accent: "text-purple-300",
-      cornerGlow: "bg-purple-500/20",
       barPct: totalAssets > 0 ? Math.max(12, Math.round((newAssets / totalAssets) * 100)) : 0,
-      barClass: "bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400",
+      barClass: "from-rose-400 via-purple-400 to-sky-400",
     },
     {
-      label: "Triaged",
+      label: "Triaged Findings",
       value: triagedCount,
       sub: `${rawCount} awaiting triage`,
       icon: ShieldAlert,
       accent: "text-amber-300",
-      cornerGlow: "bg-amber-400/20",
       barPct:
         triagedCount + rawCount > 0
           ? Math.max(10, Math.round((triagedCount / (triagedCount + rawCount)) * 100))
           : 0,
-      barClass: "bg-amber-400",
+      barClass: "from-amber-400 to-rose-400",
     },
     {
       label: "Draft Reports",
@@ -407,9 +205,8 @@ export default function CommandCenter({
       sub: `${overview?.cves_count ?? 0} NVD CVEs`,
       icon: FileText,
       accent: "text-pink-300",
-      cornerGlow: "bg-pink-500/20",
       barPct: Math.min(100, (overview?.reports_count ?? 0) * 12),
-      barClass: "bg-gradient-to-r from-rose-400 to-amber-400",
+      barClass: "from-pink-400 to-purple-400",
     },
     {
       label: "Active Agents",
@@ -421,313 +218,508 @@ export default function CommandCenter({
           : "All squads live",
       icon: Cpu,
       accent: activeAgents === totalAgents ? "text-emerald-300" : "text-amber-300",
-      cornerGlow: activeAgents === totalAgents ? "bg-emerald-500/20" : "bg-amber-500/20",
       barPct: totalAgents > 0 ? Math.round((activeAgents / totalAgents) * 100) : 0,
-      barClass: "bg-gradient-to-r from-emerald-400 to-sky-400",
+      barClass: "from-emerald-400 to-sky-400",
     },
   ];
 
-  const squads = agentsData?.squads || {};
-  const logs = overview?.agent_logs || [];
-
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-10 pb-8">
       <ErrorBanner error={error} onRetry={onRetry} />
 
-      {/* 6-Card Animated KPI Strip (2 cols on mobile, 3 on md, 6 on xl) */}
-      <motion.div
-        variants={matrixVariants}
-        initial="hidden"
-        animate="visible"
-        className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4"
-      >
-        {kpis.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <MirrorGlassCard key={kpi.label} variants={cardVariants} className="p-3.5 sm:p-4">
-              <div
-                className={`absolute -top-6 -right-6 w-16 h-16 rounded-full blur-2xl pointer-events-none opacity-65 ${kpi.cornerGlow}`}
-              />
-
-              <div className="flex items-center justify-between text-rose-200/70 text-[10px] sm:text-[11px] font-medium uppercase tracking-wider mb-1.5">
-                <span className="truncate">{kpi.label}</span>
-                <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${kpi.accent}`} />
-              </div>
-
-              <div className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-rose-50 tabular-nums">
-                <CountUpNumber value={kpi.value} />
-                {kpi.suffix && (
-                  <span className="text-xs sm:text-sm font-normal text-rose-200/50">{kpi.suffix}</span>
-                )}
-              </div>
-
-              <div className="text-[10px] sm:text-[11px] font-mono text-rose-200/55 mt-1 truncate">
-                {kpi.sub}
-              </div>
-
-              <div className="mt-2.5 h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${kpi.barPct}%` }}
-                  transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-                  className={`h-full rounded-full ${kpi.barClass}`}
-                />
-              </div>
-            </MirrorGlassCard>
-          );
-        })}
-      </motion.div>
-
-      <HotTargetsSpotlight
-        assetsData={assetsData}
-        findingsData={findingsData}
-        onNavigateTab={onNavigateTab}
-      />
-
-      <PipelineVisualizer squads={squads} tickRunning={tickRunning} />
-
-      {/* 16-Agent Swarm Matrix */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-rose-300" />
-            <h2 className="text-xs font-mono uppercase tracking-[0.14em] text-rose-200/80 font-semibold">
-              16-Agent Swarm Control Matrix
-            </h2>
-          </div>
-          <span className="text-[11px] font-mono text-rose-200/55 tabular-nums">
-            {activeAgents}/{totalAgents} operational
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          {SQUAD_META.map((squad) => {
-            const squadAgents = squads[squad.key] || [];
+      {/* A. Open Hairline Telemetry Ribbon (ZERO BOXES) */}
+      <section className="border-y border-white/[0.07]">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07]">
+          {ribbonMetrics.map((kpi, idx) => {
+            const Icon = kpi.icon;
             return (
-              <MirrorGlassCard key={squad.key} disableTilt className="p-3.5 sm:p-4">
-                <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-rose-200/12">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono border font-semibold shrink-0 ${squad.accent}`}
-                    >
-                      {squad.badge}
-                    </span>
-                    <h3 className="text-xs sm:text-sm font-semibold text-rose-50 truncate">
-                      {squad.label}
-                    </h3>
-                  </div>
-                  <span className="text-[11px] font-mono text-rose-200/55 tabular-nums shrink-0">
-                    {squadAgents.filter((a) => a.enabled).length}/{squadAgents.length} ON
+              <div
+                key={kpi.label}
+                className={`relative py-4 px-4 sm:px-5 flex flex-col justify-between ${
+                  idx % 2 === 0 ? "border-r sm:border-r-0 border-white/[0.07]" : ""
+                } ${idx >= 3 ? "sm:border-t xl:border-t-0 border-white/[0.07]" : ""}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-rose-200/55 truncate">
+                    {kpi.label}
                   </span>
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${kpi.accent}`} />
                 </div>
 
-                {squadAgents.length === 0 ? (
-                  <p className="text-xs font-mono text-rose-200/45 py-4">
-                    No telemetry recorded for {squad.label} yet.
-                  </p>
-                ) : (
+                <div className="mt-2 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-rose-50 tabular-nums">
+                  <CountUpNumber value={kpi.value} />
+                  {kpi.suffix && (
+                    <span className="text-sm font-normal text-rose-200/45">{kpi.suffix}</span>
+                  )}
+                </div>
+
+                <p className="mt-1 text-[11px] font-mono text-rose-100/50 truncate">{kpi.sub}</p>
+
+                {/* Razor-thin 2px bottom hairline */}
+                <div className="mt-3 h-[2px] w-full bg-white/[0.05] overflow-hidden">
                   <motion.div
-                    variants={matrixVariants}
-                    initial="hidden"
-                    animate="visible"
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-                  >
-                    {squadAgents.map((agent) => {
-                      const isBusy = togglingAgent === agent.name;
-                      const isEnabled = Boolean(agent.enabled);
-                      const status = agent.last_status || "idle";
-
-                      return (
-                        <motion.div
-                          key={agent.name}
-                          variants={cardVariants}
-                          className={`group rounded-xl border p-3 transition-all duration-200 flex flex-col justify-between ${
-                            isEnabled
-                              ? "border-rose-200/14 bg-[#07040C]/80 hover:border-rose-400/40"
-                              : "border-rose-200/8 bg-[#07040C]/45 opacity-65"
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <button
-                                type="button"
-                                onClick={() => onInspectAgent?.(agent.name)}
-                                className="min-w-0 flex-1 text-left py-1 cursor-pointer"
-                              >
-                                <div className="text-xs font-semibold text-rose-50 group-hover:text-rose-200 transition-colors truncate">
-                                  {formatAgentTitle(agent.name)}
-                                </div>
-                                <div className="text-[11px] font-mono text-rose-200/45 truncate">
-                                  {agent.name}
-                                </div>
-                              </button>
-
-                              {/* Touch-Friendly 44px Hit Area Wrapper for Agent Toggle */}
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={isEnabled}
-                                aria-label={`Toggle ${agent.name}`}
-                                disabled={isBusy}
-                                onClick={() => onToggleAgent(agent.name, !isEnabled)}
-                                className="min-w-[48px] min-h-[44px] flex items-center justify-end cursor-pointer disabled:cursor-not-allowed shrink-0"
-                              >
-                                <span
-                                  className={`relative inline-flex h-6 w-10 items-center rounded-full border transition-all duration-200 ${
-                                    isEnabled
-                                      ? "bg-rose-500/35 border-rose-400/60 shadow-[0_0_12px_rgba(244,63,94,0.28)]"
-                                      : "bg-slate-800/80 border-white/10"
-                                  } ${isBusy ? "opacity-50" : ""}`}
-                                >
-                                  <span
-                                    className={`pointer-events-none inline-block h-4 w-4 rounded-full transition-transform duration-200 ${
-                                      isEnabled
-                                        ? "translate-x-5 bg-rose-300 shadow-[0_0_8px_rgba(251,113,133,0.9)]"
-                                        : "translate-x-0.5 bg-slate-500"
-                                    }`}
-                                  />
-                                </span>
-                              </button>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 mt-1.5">
-                              <StatusBadge value={status} />
-                              <span className="text-[11px] font-mono text-rose-200/60 tabular-nums">
-                                {formatDurationMs(agent.last_duration_ms)}
-                              </span>
-                            </div>
-                          </div>
-
-                          <p
-                            className="text-[11px] text-rose-100/60 mt-2 line-clamp-2 min-h-[2rem]"
-                            title={agent.last_summary || ""}
-                          >
-                            {agent.last_summary || "Waiting for next scheduled swarm tick."}
-                          </p>
-                        </motion.div>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </MirrorGlassCard>
+                    initial={{ width: 0 }}
+                    animate={{ width: `${kpi.barPct}%` }}
+                    transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                    className={`h-full bg-gradient-to-r ${kpi.barClass}`}
+                  />
+                </div>
+              </div>
             );
           })}
         </div>
       </section>
 
-      {/* Live Terminal Activity Feed */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-purple-300" />
-            <h2 className="text-xs font-mono uppercase tracking-[0.14em] text-rose-200/80 font-semibold">
-              Live Execution Feed
-            </h2>
+      {/* B. Borderless Priority Signals / Hot Targets Strip */}
+      <section className="relative pl-5 border-b border-white/[0.07] pb-8">
+        {/* Glowing rose-orchid left vertical beam */}
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-1 bottom-8 w-[2px] rounded-full bg-gradient-to-b from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_16px_rgba(251,113,133,0.5)]"
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: High-CVSS Findings (>= 7.0) */}
+          <div className="lg:col-span-5 space-y-3 min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-rose-300 font-semibold">
+                Priority Findings (CVSS ≥ 7.0)
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.("findings")}
+                className="inline-flex items-center gap-1 text-xs font-mono text-rose-200/70 hover:text-white border-b border-white/15 hover:border-rose-300 pb-0.5 transition-colors cursor-pointer"
+              >
+                <span>Triage</span>
+                <ArrowRight className="w-3 h-3 text-rose-300" />
+              </button>
+            </div>
+
+            {hotFindings.length === 0 ? (
+              <p className="text-xs font-mono text-rose-200/45 py-1.5">
+                No critical CVSS ≥ 7.0 alerts queued
+              </p>
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {hotFindings.map((f) => (
+                  <button
+                    key={f.id || f._id || f.title}
+                    type="button"
+                    onClick={() => onNavigateTab?.("findings")}
+                    className="w-full py-2.5 flex items-center justify-between gap-3 hover:bg-white/[0.02] text-left transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-sm font-medium text-rose-50 truncate">
+                        {f.title}
+                      </p>
+                      <p className="text-[11px] font-mono text-sky-300/85 truncate mt-0.5">
+                        {f.asset_domain}
+                      </p>
+                    </div>
+                    <SeverityBadge severity={f.severity} cvssScore={f.cvss_score} />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+
+          {/* Right: Elevated Target Domains */}
+          <div className="lg:col-span-7 space-y-3 min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-sky-300 font-semibold">
+                Elevated Target Domains
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.("assets")}
+                className="inline-flex items-center gap-1 text-xs font-mono text-rose-200/70 hover:text-white border-b border-white/15 hover:border-sky-300 pb-0.5 transition-colors cursor-pointer"
+              >
+                <span>Assets</span>
+                <ArrowRight className="w-3 h-3 text-sky-300" />
+              </button>
+            </div>
+
+            {hotDomains.length === 0 ? (
+              <p className="text-xs font-mono text-rose-200/45 py-1.5">
+                No elevated `dev`, `stage`, `hml`, `admin`, or `api` subdomains matched yet
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {hotDomains.map((a) => (
+                  <button
+                    key={a.id || a._id || a.domain}
+                    type="button"
+                    onClick={() => onNavigateTab?.("assets", a.domain)}
+                    className="max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-sky-400/10 border border-white/[0.1] hover:border-sky-400/40 text-xs font-mono text-rose-100 transition-all cursor-pointer"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_8px_#FB7185] shrink-0" />
+                    <span className="truncate">{a.domain}</span>
+                    {a.http_status && (
+                      <span className="text-[10px] text-sky-300 tabular-nums shrink-0">
+                        {a.http_status}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* C. Unified 4-Squad Control Runway (Zero Nested Boxes) */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-mono uppercase tracking-[0.2em] text-rose-200/80 font-semibold">
+            Swarm Squad Control Runway
+          </h2>
           <span className="text-[11px] font-mono text-rose-200/55 tabular-nums">
-            Latest {logs.length} events
+            {activeAgents}/{totalAgents} active · tap name to inspect neuron
           </span>
         </div>
 
-        {logs.length === 0 ? (
-          <EmptyState
-            icon={Terminal}
-            title="No agent logs recorded yet"
-            description="Run a Swarm Tick to execute enabled agents and capture live pipeline logs."
-          />
-        ) : (
-          <MirrorGlassCard disableTilt className="overflow-hidden">
-            <div className="divide-y divide-rose-200/10 max-h-[420px] overflow-y-auto">
-              {logs.map((log, idx) => {
-                const logKey = log._id || `${log.agent_name || log.agent}-${log.created_at}-${idx}`;
-                const isExpanded = Boolean(expandedLogIds[logKey]);
-                const sqMeta = SQUAD_BADGE_MAP[log.squad] || SQUAD_BADGE_MAP.squad_1;
-                const logStatus = log.status || "ok";
+        {/* Horizontally Scrollable Squad Hairline Tab Bar */}
+        <div className="flex items-center gap-1 border-b border-white/[0.08] overflow-x-auto no-scrollbar">
+          {SQUAD_META.map((sq) => {
+            const sqList = Array.isArray(squads[sq.key]) ? squads[sq.key] : [];
+            const activeCount = sqList.filter((a) => a.enabled).length;
+            const isExecuting =
+              tickRunning &&
+              sqList.some(
+                (a) => activeAgent === a.name || nodeStates[a.name]?.state === "running",
+              );
+            const active = selectedSquad === sq.key;
+
+            return (
+              <button
+                key={sq.key}
+                type="button"
+                onClick={() => setSelectedSquad(sq.key)}
+                className={`relative shrink-0 inline-flex items-center gap-2 px-4 py-3 text-xs font-mono transition-colors cursor-pointer ${
+                  active ? "text-rose-50 font-semibold" : "text-rose-200/50 hover:text-rose-100"
+                }`}
+              >
+                <span className="relative flex h-2 w-2 shrink-0">
+                  {isExecuting && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-80" />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${
+                      isExecuting ? sq.dotColor : active ? sq.dotColor : "bg-white/25"
+                    }`}
+                  />
+                </span>
+                <span>{sq.label}</span>
+                <span className="text-[10px] text-rose-200/45 tabular-nums">
+                  {activeCount}/{sqList.length || 4}
+                </span>
+
+                {active && (
+                  <motion.span
+                    layoutId="commandCenterSquadTab"
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_12px_rgba(251,113,133,0.7)]"
+                  />
+                )}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setSelectedSquad("all")}
+            className={`relative shrink-0 inline-flex items-center gap-2 px-4 py-3 text-xs font-mono transition-colors cursor-pointer ${
+              selectedSquad === "all"
+                ? "text-rose-50 font-semibold"
+                : "text-rose-200/50 hover:text-rose-100"
+            }`}
+          >
+            <span>All 16</span>
+            {selectedSquad === "all" && (
+              <motion.span
+                layoutId="commandCenterSquadTab"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_12px_rgba(251,113,133,0.7)]"
+              />
+            )}
+          </button>
+        </div>
+
+        {/* Borderless Hairline Agent Rows */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={selectedSquad}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="divide-y divide-white/[0.07] border-b border-white/[0.07]"
+          >
+            {displayedAgents.length === 0 ? (
+              <p className="py-8 text-xs font-mono text-rose-200/45">
+                No agent telemetry available for this squad yet.
+              </p>
+            ) : (
+              displayedAgents.map((agent) => {
+                const isBusy = togglingAgent === agent.name;
+                const isEnabled = Boolean(agent.enabled);
+                const liveState = nodeStates[agent.name]?.state;
+                const effectiveStatus =
+                  liveState && liveState !== "dormant"
+                    ? liveState
+                    : !isEnabled
+                    ? "skipped"
+                    : agent.last_status || "idle";
+
+                const isRunning = effectiveStatus === "running" || activeAgent === agent.name;
+                const isError = effectiveStatus === "error";
+                const isSuccess = effectiveStatus === "success";
+                const summaryText =
+                  nodeStates[agent.name]?.summary ||
+                  agent.last_summary ||
+                  "Waiting for next execution cycle.";
+                const errExpanded = Boolean(expandedErrorAgents[agent.name]);
 
                 return (
                   <div
-                    key={logKey}
-                    className={`relative border-l-2 transition-colors hover:bg-rose-500/[0.04] ${
-                      logStatus === "error"
-                        ? "border-l-rose-400"
-                        : sqMeta.key === "squad_2"
-                        ? "border-l-sky-400"
-                        : sqMeta.key === "squad_3"
-                        ? "border-l-purple-400"
-                        : sqMeta.key === "squad_4"
-                        ? "border-l-amber-400"
-                        : "border-l-rose-400"
+                    key={agent.name}
+                    className={`py-3.5 px-2 sm:px-3 hover:bg-white/[0.02] transition-colors ${
+                      !isEnabled ? "opacity-55" : ""
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => toggleLogExpand(logKey)}
-                      className="w-full text-left px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 text-xs cursor-pointer"
-                    >
-                      <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
-                        {isExpanded ? (
-                          <ChevronDown className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5 sm:mt-0" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5 text-rose-200/45 shrink-0 mt-0.5 sm:mt-0" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono border shrink-0 ${sqMeta.accent}`}
-                            >
-                              {sqMeta.badge}
-                            </span>
-                            <span className="font-mono font-semibold text-rose-50 break-all">
-                              {log.agent_name || log.agent}
-                            </span>
-                            <StatusBadge value={logStatus} />
-                          </div>
-                          <p className="text-rose-100/70 mt-1 sm:mt-0.5 break-words sm:truncate">
-                            {log.summary}
-                          </p>
-                        </div>
-                      </div>
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-4">
+                      {/* Left: Pulse Dot + Agent Name + Slug */}
+                      <div className="flex items-start md:items-center gap-3 md:w-[30%] min-w-0">
+                        <span className="relative flex h-2.5 w-2.5 mt-1.5 md:mt-0 shrink-0">
+                          {isRunning && (
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-85" />
+                          )}
+                          <span
+                            className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                              isRunning
+                                ? "bg-rose-400 shadow-[0_0_10px_#FB7185]"
+                                : isError
+                                ? "bg-rose-500 shadow-[0_0_10px_#F43F5E]"
+                                : isSuccess
+                                ? "bg-emerald-400"
+                                : "bg-slate-600"
+                            }`}
+                          />
+                        </span>
 
-                      <div className="flex items-center gap-3 text-[11px] font-mono text-rose-200/50 shrink-0 pl-5 sm:pl-0 tabular-nums">
-                        <span>{formatDurationMs(log.duration_ms)}</span>
-                        <span>{formatTimestamp(log.created_at)}</span>
-                      </div>
-                    </button>
-
-                    <AnimatePresence initial={false}>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: "auto", opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.2, ease: "easeOut" }}
-                          className="overflow-hidden"
+                        <button
+                          type="button"
+                          onClick={() => onInspectAgent?.(agent.name)}
+                          className="min-w-0 text-left group cursor-pointer"
                         >
-                          <div className="px-3.5 sm:px-4 pb-3 sm:pl-10">
-                            <div className="rounded-xl border border-rose-200/12 bg-[#07040C]/90 overflow-hidden">
-                              <div className="px-3 py-1.5 border-b border-rose-200/10 flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/55">
-                                  Raw JSON
-                                </span>
-                                <CopyButton
-                                  compact
-                                  text={JSON.stringify(log.details ?? log, null, 2)}
-                                  label="Copy"
-                                />
-                              </div>
-                              <pre className="p-3 text-[11px] font-mono text-rose-200/90 overflow-x-auto max-w-full leading-relaxed">
-                                {JSON.stringify(log.details ?? log, null, 2)}
-                              </pre>
-                            </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-display text-sm font-semibold text-rose-50 group-hover:text-rose-300 transition-colors truncate">
+                              {formatAgentTitle(agent.name)}
+                            </span>
+                            {selectedSquad === "all" && (
+                              <span
+                                className={`text-[10px] font-mono ${agent.squadMeta.textAccent}`}
+                              >
+                                {agent.squadMeta.shortCode}
+                              </span>
+                            )}
                           </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                          <span className="block text-[11px] font-mono text-rose-200/45 truncate">
+                            {agent.name}
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Middle: Summary (gracefully wraps on mobile; expandable if error) */}
+                      <div className="flex-1 min-w-0 pl-5 md:pl-0">
+                        {isError ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleErrorExpand(agent.name)}
+                            className="text-left text-xs text-rose-300 hover:text-rose-200 transition-colors cursor-pointer break-words"
+                          >
+                            <span className="font-mono uppercase text-[10px] mr-1.5 underline">
+                              {errExpanded ? "Hide Error:" : "Error (tap):"}
+                            </span>
+                            <span className={errExpanded ? "break-words" : "line-clamp-1"}>
+                              {summaryText}
+                            </span>
+                          </button>
+                        ) : (
+                          <p className="text-xs text-rose-100/65 leading-relaxed break-words">
+                            {summaryText}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Right: Duration + Spring Toggle */}
+                      <div className="flex items-center justify-between md:justify-end gap-4 pl-5 md:pl-0 shrink-0">
+                        <span className="text-xs font-mono text-rose-200/60 tabular-nums">
+                          {isRunning
+                            ? "RUNNING..."
+                            : formatDurationMs(
+                                nodeStates[agent.name]?.durationMs ?? agent.last_duration_ms,
+                              )}
+                        </span>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={isEnabled}
+                          aria-label={`Toggle ${agent.name}`}
+                          disabled={isBusy}
+                          onClick={() => onToggleAgent(agent.name, !isEnabled)}
+                          className="min-w-[52px] min-h-[44px] flex items-center justify-end cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <span
+                            className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors duration-200 ${
+                              isEnabled
+                                ? "bg-rose-500/30 border-rose-400/60 shadow-[0_0_12px_rgba(244,63,94,0.28)]"
+                                : "bg-white/[0.04] border-white/15"
+                            } ${isBusy ? "opacity-50" : ""}`}
+                          >
+                            <motion.span
+                              layout
+                              transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                              className={`inline-block h-4 w-4 rounded-full ${
+                                isEnabled
+                                  ? "ml-[22px] bg-rose-300 shadow-[0_0_8px_rgba(251,113,133,0.9)]"
+                                  : "ml-[3px] bg-slate-500"
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 );
-              })}
-            </div>
-          </MirrorGlassCard>
+              })
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </section>
+
+      {/* D. Borderless Live Execution Console */}
+      <section className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div className="flex items-center gap-2">
+            <Terminal className="w-4 h-4 text-purple-300 shrink-0" />
+            <h2 className="text-xs font-mono uppercase tracking-[0.18em] text-rose-200/80 font-semibold">
+              Live Execution Stream
+            </h2>
+            <span className="text-[11px] font-mono text-rose-200/45 tabular-nums">
+              ({filteredLogs.length})
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {LOG_FILTERS.map((flt) => {
+              const active = logFilter === flt.id;
+              return (
+                <button
+                  key={flt.id}
+                  type="button"
+                  onClick={() => setLogFilter(flt.id)}
+                  className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono transition-colors cursor-pointer ${
+                    active
+                      ? "bg-white/[0.1] text-rose-50 font-semibold"
+                      : "text-rose-200/50 hover:text-rose-100"
+                  }`}
+                >
+                  {flt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {filteredLogs.length === 0 ? (
+          <EmptyState
+            icon={Terminal}
+            title="No execution logs match filter"
+            description="Run a Swarm Tick or switch filters to inspect agent execution records."
+          />
+        ) : (
+          <div className="divide-y divide-white/[0.06] border-b border-white/[0.07]">
+            {filteredLogs.map((log, idx) => {
+              const logKey = log._id || `${log.agent_name || log.agent}-${log.created_at}-${idx}`;
+              const isExpanded = Boolean(expandedLogIds[logKey]);
+              const sqMeta = SQUAD_MAP[log.squad] || SQUAD_MAP.squad_1;
+              const logStatus = log.status || "ok";
+
+              return (
+                <div
+                  key={logKey}
+                  className={`border-l-2 ${sqMeta.barLeft} hover:bg-white/[0.02] transition-colors`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleLogExpand(logKey)}
+                    className="w-full text-left px-3.5 py-3 flex flex-col md:flex-row md:items-center justify-between gap-1.5 md:gap-4 text-xs cursor-pointer"
+                  >
+                    <div className="flex items-start md:items-center gap-2.5 min-w-0 flex-1">
+                      {isExpanded ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5 md:mt-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-rose-200/45 shrink-0 mt-0.5 md:mt-0" />
+                      )}
+
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 md:mt-0 ${
+                          logStatus === "error"
+                            ? "bg-rose-400"
+                            : logStatus === "skipped"
+                            ? "bg-amber-300"
+                            : "bg-emerald-400"
+                        }`}
+                      />
+
+                      <span className="font-mono font-semibold text-rose-50 shrink-0">
+                        {log.agent_name || log.agent}
+                      </span>
+
+                      <span className="text-rose-100/65 break-words md:truncate flex-1">
+                        {log.summary}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-[11px] font-mono text-rose-200/50 pl-6 md:pl-0 shrink-0 tabular-nums">
+                      <span>{formatDurationMs(log.duration_ms)}</span>
+                      <span>{formatTimestamp(log.created_at)}</span>
+                    </div>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {isExpanded && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.18, ease: "easeOut" }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-4 pb-3.5 pl-8">
+                          <div className="flex items-center justify-between py-1.5 border-b border-white/[0.06] mb-2">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/50">
+                              Raw Details JSON
+                            </span>
+                            <CopyButton
+                              compact
+                              text={JSON.stringify(log.details ?? log, null, 2)}
+                              label="Copy JSON"
+                            />
+                          </div>
+                          <pre className="text-[11px] font-mono text-rose-200/85 overflow-x-auto max-w-full leading-relaxed">
+                            {JSON.stringify(log.details ?? log, null, 2)}
+                          </pre>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
+          </div>
         )}
       </section>
     </div>

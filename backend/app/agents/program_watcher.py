@@ -452,6 +452,10 @@ class ProgramWatcherAgent(BaseAgent):
                             },
                         )
                         await self.db["scope_domains"].delete_many({"program_id": pid})
+                        await self.db["asset_scopes"].update_many(
+                            {"program_id": pid},
+                            {"$set": {"is_active": False, "deactivated_at": now}},
+                        )
                         deactivated_count += 1
                     continue
 
