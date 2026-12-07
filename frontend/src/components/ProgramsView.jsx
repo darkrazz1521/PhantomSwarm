@@ -70,30 +70,30 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
       <ErrorBanner error={error} onRetry={onRetry} />
 
       {/* Borderless Hairline Search, Quick Filters & Readout */}
-      <div className="border-b border-white/[0.08] pb-3.5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-6">
+      <div className="border-b border-[#9D2E57]/[0.12] pb-3.5 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-6">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 flex-1 min-w-0">
           <div className="relative flex-1 sm:max-w-sm">
-            <Search className="w-4 h-4 text-[#7C8CF8] absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#C84B70] absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search programs by name, handle, or platform..."
-              className="w-full pl-6 pr-8 py-2 bg-transparent border-b border-white/[0.12] focus:border-[#7C8CF8] text-base sm:text-sm font-mono text-[#ECEEF2] placeholder:text-[#7D8699] focus:outline-none transition-colors"
+              className="w-full pl-6 pr-8 py-2 bg-transparent border-b border-[#9D2E57]/18 focus:border-[#C84B70] text-base sm:text-sm font-mono text-[#24141D] placeholder:text-[#886F7E] focus:outline-none transition-colors"
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm("")}
                 aria-label="Clear program search"
-                className="absolute right-0 top-1/2 -translate-y-1/2 p-1.5 text-[#7D8699] hover:text-[#ECEEF2] cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 p-1.5 text-[#886F7E] hover:text-[#24141D] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-white/[0.08] sm:border-b-0">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-[#9D2E57]/[0.12] sm:border-b-0">
             {PROGRAM_FILTERS.map((flt) => {
               const active = programFilter === flt.id;
               return (
@@ -102,7 +102,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                   type="button"
                   onClick={() => setProgramFilter(flt.id)}
                   className={`relative shrink-0 px-3 py-2 text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
-                    active ? "text-[#ECEEF2] font-semibold" : "text-[#7D8699] hover:text-[#B4BCCB]"
+                    active ? "text-[#24141D] font-semibold" : "text-[#886F7E] hover:text-[#4F3B47]"
                   }`}
                 >
                   <span>{flt.label}</span>
@@ -110,7 +110,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                     <motion.span
                       layoutId="programsFilterUnderline"
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#7C8CF8]"
+                      className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#C84B70]"
                     />
                   )}
                 </button>
@@ -119,7 +119,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
           </div>
         </div>
 
-        <span className="text-[11px] sm:text-xs font-mono text-[#7D8699] tabular-nums shrink-0">
+        <span className="text-[11px] sm:text-xs font-mono text-[#886F7E] tabular-nums shrink-0">
           Showing {paginated.length} of {filtered.length}
           {data?.total && data.total !== filtered.length ? ` (${data.total} total)` : ""}
         </span>
@@ -134,7 +134,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
       ) : (
         <div>
           {/* Open Hairline-Divided Editorial Directory */}
-          <StaggerList className="border-t border-white/[0.08]">
+          <StaggerList className="border-t border-[#9D2E57]/[0.12]">
             {paginated.map((prog) => {
               const progKey = prog.id || prog._id || prog.handle || prog.name;
               const domains = prog.in_scope_domains || [];
@@ -159,8 +159,8 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                     <span
                       className={`mt-0.5 px-2 py-0.5 rounded-full border text-[10px] font-mono uppercase tracking-wider shrink-0 ${
                         isHackerOne
-                          ? "border-[#7C8CF8]/25 bg-[#7C8CF8]/10 text-[#7C8CF8]"
-                          : "border-[#A78BFA]/25 bg-[#A78BFA]/10 text-[#A78BFA]"
+                          ? "border-[#F5C6D6] bg-[#FCECF1] text-[#C2416B]"
+                          : "border-[#DACDF8] bg-[#F3EEFD] text-[#7B4EC9]"
                       }`}
                     >
                       {prog.platform || "program"}
@@ -168,7 +168,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
 
                     <div className="min-w-0 flex-1">
                       <div className="inline-flex items-center gap-1.5 max-w-full">
-                        <h3 className="font-display text-sm sm:text-base font-semibold text-[#ECEEF2] truncate">
+                        <h3 className="font-display text-sm sm:text-base font-semibold text-[#24141D] truncate">
                           {prog.name || prog.handle}
                         </h3>
                         {safeUrl && (
@@ -176,14 +176,14 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                             href={safeUrl}
                             target="_blank"
                             rel="noreferrer noopener"
-                            className="text-[#7D8699] hover:text-[#ECEEF2] transition-colors shrink-0 p-0.5"
+                            className="text-[#886F7E] hover:text-[#C84B70] transition-colors shrink-0 p-0.5"
                             title="Open program scope"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
                         )}
                       </div>
-                      <p className="text-[11px] font-mono text-[#7D8699] truncate mt-0.5">
+                      <p className="text-[11px] font-mono text-[#886F7E] truncate mt-0.5">
                         {prog.handle}
                       </p>
                     </div>
@@ -192,7 +192,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                   {/* Scope Domain Preview (Inline Expandable Pills) */}
                   <div className="flex-1 min-w-0">
                     {domains.length === 0 ? (
-                      <span className="text-xs font-mono text-[#7D8699]">
+                      <span className="text-xs font-mono text-[#886F7E]">
                         {domainCount > 0 ? `${domainCount} scope targets synced` : "No root domains"}
                       </span>
                     ) : (
@@ -200,7 +200,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                         {visibleDomains.map((dom) => (
                           <span
                             key={dom}
-                            className="px-2 py-0.5 rounded-full bg-[#161922] border border-white/[0.08] font-mono text-[11px] text-[#67B3E8] break-words"
+                            className="px-2 py-0.5 rounded-full bg-[#EBF3FC] border border-[#C7DDF6] font-mono text-[11px] text-[#2668A8] break-words"
                           >
                             {dom}
                           </span>
@@ -209,7 +209,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                           <button
                             type="button"
                             onClick={() => toggleDomains(progKey)}
-                            className="px-2 py-0.5 rounded-full border border-[#7C8CF8]/25 hover:border-[#7C8CF8]/50 bg-[#7C8CF8]/10 text-[11px] font-mono text-[#7C8CF8] hover:text-[#ECEEF2] transition-colors tabular-nums cursor-pointer"
+                            className="px-2 py-0.5 rounded-full border border-[#F5C6D6] hover:border-[#C84B70]/45 bg-[#FCECF1] text-[11px] font-mono text-[#C84B70] hover:text-[#24141D] transition-colors tabular-nums cursor-pointer"
                           >
                             {showAllDomains ? "Show less" : `+${domains.length - 4} more`}
                           </button>
@@ -220,24 +220,24 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
 
                   {/* Bounty Status + Wide Scope Meter + Timestamp */}
                   <div className="flex items-center justify-between lg:justify-end gap-5 lg:shrink-0">
-                    <span className="text-xs font-mono text-[#4DC496] shrink-0">
+                    <span className="text-xs font-mono text-[#197B58] font-semibold shrink-0">
                       {bountyLabel}
                     </span>
 
                     <div className="w-20 space-y-1 shrink-0">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-[#7D8699] tabular-nums">
+                      <div className="flex items-center justify-between text-[10px] font-mono text-[#886F7E] tabular-nums">
                         <span>Scope</span>
-                        <span className="text-[#ECEEF2] font-semibold">{domainCount}</span>
+                        <span className="text-[#24141D] font-semibold">{domainCount}</span>
                       </div>
-                      <div className="h-[2px] w-full bg-white/[0.08] overflow-hidden rounded-full">
+                      <div className="h-[2px] w-full bg-[#9D2E57]/[0.10] overflow-hidden rounded-full">
                         <div
-                          className="h-full bg-gradient-to-r from-[#7C8CF8] to-[#67B3E8]"
+                          className="h-full bg-gradient-to-r from-[#C84B70] to-[#7B4EC9]"
                           style={{ width: `${domainPct}%` }}
                         />
                       </div>
                     </div>
 
-                    <span className="hidden sm:inline text-[11px] font-mono text-[#7D8699] tabular-nums shrink-0">
+                    <span className="hidden sm:inline text-[11px] font-mono text-[#886F7E] tabular-nums shrink-0">
                       {formatTimestamp(prog.updated_at || prog.created_at)}
                     </span>
                   </div>
@@ -247,8 +247,8 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
           </StaggerList>
 
           {totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.08]">
-              <span className="text-xs font-mono text-[#7D8699] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#9D2E57]/[0.12]">
+              <span className="text-xs font-mono text-[#886F7E] tabular-nums">
                 Page {safePage} of {totalPages}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -256,7 +256,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setClientPage((p) => Math.max(1, p - 1))}
-                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] disabled:opacity-35 cursor-pointer"
+                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#4F3B47] hover:text-[#24141D] disabled:opacity-35 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   Prev
@@ -278,8 +278,8 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                       onClick={() => setClientPage(pNum)}
                       className={`min-w-[30px] min-h-[34px] px-2 text-xs font-mono tabular-nums cursor-pointer transition-colors border-b-2 ${
                         pNum === safePage
-                          ? "border-[#7C8CF8] text-[#ECEEF2] font-semibold"
-                          : "border-transparent text-[#7D8699] hover:text-[#ECEEF2]"
+                          ? "border-[#C84B70] text-[#24141D] font-semibold"
+                          : "border-transparent text-[#886F7E] hover:text-[#24141D]"
                       }`}
                     >
                       {pNum}
@@ -290,7 +290,7 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setClientPage((p) => Math.min(totalPages, p + 1))}
-                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] disabled:opacity-35 cursor-pointer"
+                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#4F3B47] hover:text-[#24141D] disabled:opacity-35 cursor-pointer"
                 >
                   Next
                   <ChevronRight className="w-3.5 h-3.5" />

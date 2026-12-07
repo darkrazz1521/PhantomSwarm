@@ -3,32 +3,32 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, Check, Copy, ShieldAlert } from "lucide-react";
 
 const STATUS_STYLES = {
-  success: "bg-[#4DC496]/12 text-[#4DC496] border-[#4DC496]/25",
-  ok: "bg-[#4DC496]/12 text-[#4DC496] border-[#4DC496]/25",
-  connected: "bg-[#4DC496]/12 text-[#4DC496] border-[#4DC496]/25",
-  verified: "bg-[#4DC496]/12 text-[#4DC496] border-[#4DC496]/25",
-  submitted: "bg-[#4DC496]/12 text-[#4DC496] border-[#4DC496]/25",
-  inspected: "bg-[#67B3E8]/12 text-[#67B3E8] border-[#67B3E8]/25",
-  reviewed: "bg-[#A78BFA]/12 text-[#A78BFA] border-[#A78BFA]/25",
-  triaged: "bg-[#A78BFA]/12 text-[#A78BFA] border-[#A78BFA]/25",
-  hackertarget: "bg-[#67B3E8]/12 text-[#67B3E8] border-[#67B3E8]/25",
-  discovered: "bg-[#7C8CF8]/12 text-[#7C8CF8] border-[#7C8CF8]/25",
-  draft: "bg-[#E2B35A]/12 text-[#E2B35A] border-[#E2B35A]/25",
-  raw: "bg-[#E2B35A]/12 text-[#E2B35A] border-[#E2B35A]/25",
-  skipped: "bg-[#E2B35A]/12 text-[#E2B35A] border-[#E2B35A]/25",
-  "crt.sh": "bg-[#A78BFA]/12 text-[#A78BFA] border-[#A78BFA]/25",
-  error: "bg-[#E06C75]/12 text-[#E06C75] border-[#E06C75]/30",
-  disconnected: "bg-[#E06C75]/12 text-[#E06C75] border-[#E06C75]/30",
-  dismissed: "bg-white/[0.04] text-[#7D8699] border-white/[0.08]",
-  idle: "bg-[#161922] text-[#7D8699] border-white/[0.08]",
+  success: "bg-[#E6F6EF] text-[#197B58] border-[#BBE6D4]",
+  ok: "bg-[#E6F6EF] text-[#197B58] border-[#BBE6D4]",
+  connected: "bg-[#E6F6EF] text-[#197B58] border-[#BBE6D4]",
+  verified: "bg-[#E6F6EF] text-[#197B58] border-[#BBE6D4]",
+  submitted: "bg-[#E6F6EF] text-[#197B58] border-[#BBE6D4]",
+  inspected: "bg-[#EBF3FC] text-[#2668A8] border-[#C7DDF6]",
+  reviewed: "bg-[#F3EEFD] text-[#7B4EC9] border-[#DACDF8]",
+  triaged: "bg-[#F3EEFD] text-[#7B4EC9] border-[#DACDF8]",
+  hackertarget: "bg-[#EBF3FC] text-[#2668A8] border-[#C7DDF6]",
+  discovered: "bg-[#FCECF1] text-[#C2416B] border-[#F5C6D6]",
+  draft: "bg-[#FDF3E3] text-[#A86416] border-[#F3D8AC]",
+  raw: "bg-[#FDF3E3] text-[#A86416] border-[#F3D8AC]",
+  skipped: "bg-[#FDF3E3] text-[#A86416] border-[#F3D8AC]",
+  "crt.sh": "bg-[#F3EEFD] text-[#7B4EC9] border-[#DACDF8]",
+  error: "bg-[#FCEBEF] text-[#B8324F] border-[#F3C4CF]",
+  disconnected: "bg-[#FCEBEF] text-[#B8324F] border-[#F3C4CF]",
+  dismissed: "bg-[#F5E7EC] text-[#886F7E] border-[#9D2E57]/[0.12]",
+  idle: "bg-[#F5E7EC] text-[#886F7E] border-[#9D2E57]/[0.12]",
 };
 
 const SEVERITY_STYLES = {
-  critical: "bg-[#E06C75]/15 text-[#E06C75] border-[#E06C75]/35",
-  high: "bg-[#E06C75]/12 text-[#E06C75] border-[#E06C75]/25",
-  medium: "bg-[#E2B35A]/12 text-[#E2B35A] border-[#E2B35A]/25",
-  low: "bg-[#67B3E8]/12 text-[#67B3E8] border-[#67B3E8]/25",
-  none: "bg-[#161922] text-[#7D8699] border-white/[0.08]",
+  critical: "bg-[#FCEBEF] text-[#B8324F] border-[#F3C4CF] font-semibold",
+  high: "bg-[#FCEBEF] text-[#B8324F] border-[#F3C4CF]",
+  medium: "bg-[#FDF3E3] text-[#A86416] border-[#F3D8AC]",
+  low: "bg-[#EBF3FC] text-[#2668A8] border-[#C7DDF6]",
+  none: "bg-[#F5E7EC] text-[#886F7E] border-[#9D2E57]/[0.12]",
 };
 
 export function ButterflyEmblem({ className = "w-6 h-6" }) {
@@ -36,14 +36,14 @@ export function ButterflyEmblem({ className = "w-6 h-6" }) {
     <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="psWingL" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#67B3E8" />
-          <stop offset="52%" stopColor="#7C8CF8" />
-          <stop offset="100%" stopColor="#A78BFA" />
+          <stop offset="0%" stopColor="#D14D72" />
+          <stop offset="52%" stopColor="#C84B70" />
+          <stop offset="100%" stopColor="#7B4EC9" />
         </linearGradient>
         <linearGradient id="psWingR" x1="100%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#A78BFA" />
-          <stop offset="52%" stopColor="#7C8CF8" />
-          <stop offset="100%" stopColor="#67B3E8" />
+          <stop offset="0%" stopColor="#7B4EC9" />
+          <stop offset="52%" stopColor="#A84D8C" />
+          <stop offset="100%" stopColor="#C84B70" />
         </linearGradient>
       </defs>
       <path
@@ -66,7 +66,7 @@ export function ButterflyEmblem({ className = "w-6 h-6" }) {
         fill="url(#psWingR)"
         fillOpacity="0.68"
       />
-      <polygon points="32,18 35,32 32,46 29,32" fill="#ECEEF2" />
+      <polygon points="32,18 35,32 32,46 29,32" fill="#24141D" />
     </svg>
   );
 }
@@ -75,27 +75,27 @@ export function AtmosphericBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#0F1117]"
+      className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#FDF7F8]"
     >
       <div
-        className="aurora-rose absolute -top-44 -left-32 w-[620px] h-[620px] rounded-full blur-3xl"
+        className="aurora-rose absolute -top-44 -left-32 w-[620px] h-[620px] rounded-full blur-3xl opacity-35"
         style={{
           background:
-            "radial-gradient(circle, rgba(124, 140, 248, 0.065) 0%, rgba(124, 140, 248, 0.02) 45%, transparent 72%)",
+            "radial-gradient(circle, #FBCFE8 0%, rgba(251, 207, 232, 0.45) 45%, transparent 72%)",
         }}
       />
       <div
-        className="aurora-orchid absolute -top-32 right-[-12%] w-[640px] h-[640px] rounded-full blur-3xl"
+        className="aurora-orchid absolute -top-32 right-[-12%] w-[640px] h-[640px] rounded-full blur-3xl opacity-30"
         style={{
           background:
-            "radial-gradient(circle, rgba(103, 179, 232, 0.05) 0%, rgba(167, 139, 250, 0.02) 45%, transparent 72%)",
+            "radial-gradient(circle, #E9D5FF 0%, rgba(233, 213, 255, 0.45) 45%, transparent 72%)",
         }}
       />
       <div
-        className="aurora-morpho absolute bottom-[-20%] left-[22%] w-[680px] h-[540px] rounded-full blur-3xl"
+        className="aurora-morpho absolute bottom-[-20%] left-[22%] w-[680px] h-[540px] rounded-full blur-3xl opacity-35"
         style={{
           background:
-            "radial-gradient(circle, rgba(124, 140, 248, 0.045) 0%, rgba(103, 179, 232, 0.018) 46%, transparent 74%)",
+            "radial-gradient(circle, #FFE4E6 0%, rgba(255, 228, 230, 0.48) 46%, transparent 74%)",
         }}
       />
     </div>
@@ -155,13 +155,13 @@ export function EditorialRow({
           ? undefined
           : { opacity: 0, x: -14, transition: { duration: 0.16, ease: "easeOut" } }
       }
-      className={`group relative border-b border-white/[0.08] transition-colors hover:bg-[#1C202B]/55 ${className}`}
+      className={`group relative border-b border-[#9D2E57]/[0.12] transition-colors hover:bg-[#C84B70]/[0.04] ${className}`}
       {...motionProps}
     >
       {!prefersReduced && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-gradient-to-b from-[#7C8CF8]/0 via-[#7C8CF8]/80 to-[#67B3E8]/0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+          className="pointer-events-none absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-gradient-to-b from-[#C84B70]/0 via-[#C84B70]/80 to-[#7B4EC9]/0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
         />
       )}
       {children}
@@ -280,7 +280,7 @@ export function MirrorGlassCard({
       onMouseLeave={handleMouseLeave}
       onClick={onClick}
       style={{ transition: "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" }}
-      className={`mirror-glass-card bg-[#161922]/85 backdrop-blur-2xl border border-white/[0.08] rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.38)] ${className}`}
+      className={`mirror-glass-card bg-[#FFFAFB]/85 backdrop-blur-2xl border border-[#9D2E57]/[0.12] rounded-2xl shadow-[0_12px_36px_-10px_rgba(157,46,87,0.12)] ${className}`}
       {...motionProps}
     >
       <div className="relative z-10 h-full">{children}</div>
@@ -363,8 +363,8 @@ export function CopyButton({
         compact ? "px-2 py-1 text-[11px]" : "px-3 py-1.5 text-xs"
       } ${
         copied
-          ? "border-[#4DC496]/35 bg-[#4DC496]/12 text-[#4DC496]"
-          : "border-white/[0.1] bg-[#161922] hover:bg-[#1C202B] text-[#B4BCCB] hover:text-[#ECEEF2]"
+          ? "border-[#BBE6D4] bg-[#E6F6EF] text-[#197B58]"
+          : "border-[#9D2E57]/15 bg-white/80 hover:bg-[#F6E6EC] text-[#3E2735] hover:text-[#24141D]"
       } ${className}`}
     >
       <AnimatePresence mode="wait" initial={false}>
@@ -377,7 +377,7 @@ export function CopyButton({
             transition={{ type: "spring", stiffness: 500, damping: 24 }}
             className="inline-flex items-center gap-1"
           >
-            <Check className="w-3.5 h-3.5 text-[#4DC496]" />
+            <Check className="w-3.5 h-3.5 text-[#197B58]" />
             {!compact && <span>{copiedLabel}</span>}
           </motion.span>
         ) : (
@@ -431,27 +431,27 @@ export function HttpStatusPill({ code, status }) {
   if (code === null || code === undefined) {
     if (status === "inspected") {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#E06C75]/25 bg-[#E06C75]/10 text-[#E06C75] font-mono text-[11px] tabular-nums">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#F3C4CF] bg-[#FCEBEF] text-[#B8324F] font-mono text-[11px] tabular-nums">
           UNREACHABLE
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-white/[0.08] bg-white/[0.03] text-[#7D8699] font-mono text-[11px] tabular-nums">
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#9D2E57]/[0.12] bg-[#F5E7EC] text-[#886F7E] font-mono text-[11px] tabular-nums">
         {status === "retry_pending" ? "Retrying · —" : "Queued · —"}
       </span>
     );
   }
   const num = Number(code);
-  let style = "border-white/[0.08] bg-[#161922] text-[#B4BCCB]";
+  let style = "border-[#9D2E57]/[0.12] bg-[#F5E7EC] text-[#4F3B47]";
   if (num >= 200 && num < 300) {
-    style = "border-[#4DC496]/25 bg-[#4DC496]/12 text-[#4DC496]";
+    style = "border-[#BBE6D4] bg-[#E6F6EF] text-[#197B58]";
   } else if (num >= 300 && num < 400) {
-    style = "border-[#67B3E8]/25 bg-[#67B3E8]/12 text-[#67B3E8]";
+    style = "border-[#C7DDF6] bg-[#EBF3FC] text-[#2668A8]";
   } else if (num >= 400 && num < 500) {
-    style = "border-[#E2B35A]/25 bg-[#E2B35A]/12 text-[#E2B35A]";
+    style = "border-[#F3D8AC] bg-[#FDF3E3] text-[#A86416]";
   } else if (num >= 500) {
-    style = "border-[#E06C75]/30 bg-[#E06C75]/12 text-[#E06C75]";
+    style = "border-[#F3C4CF] bg-[#FCEBEF] text-[#B8324F]";
   }
   return (
     <span
@@ -465,7 +465,7 @@ export function HttpStatusPill({ code, status }) {
 function SkeletonBlock({ className = "" }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl bg-[#161922] border border-white/[0.08] skeleton-shimmer ${className}`}
+      className={`relative overflow-hidden rounded-2xl bg-[#F3E4EA] border border-[#9D2E57]/[0.10] skeleton-shimmer ${className}`}
     />
   );
 }
@@ -502,7 +502,7 @@ export function SkeletonLoader({ variant = "cards" }) {
     return (
       <div className="space-y-4">
         <SkeletonBlock className="h-14" />
-        <div className="bg-[#161922] border border-white/[0.08] rounded-2xl p-4 space-y-3">
+        <div className="bg-[#FFFAFB]/85 border border-[#9D2E57]/[0.12] rounded-2xl p-4 space-y-3">
           {Array.from({ length: 7 }).map((_, i) => (
             <SkeletonBlock key={i} className="h-12" />
           ))}
@@ -546,11 +546,11 @@ export function EmptyState({ title, description, icon: Icon = ShieldAlert, actio
       className="text-center py-16 px-6"
     >
       <div className="flex flex-col items-center justify-center">
-        <div className="w-12 h-12 rounded-xl bg-[#0F1117] border border-white/[0.08] flex items-center justify-center mb-3 text-[#7C8CF8]">
+        <div className="w-12 h-12 rounded-xl bg-[#F5E7EC] border border-[#9D2E57]/[0.12] flex items-center justify-center mb-3 text-[#C84B70]">
           <Icon className="w-5 h-5" />
         </div>
-        <h3 className="text-sm font-semibold text-[#ECEEF2]">{title}</h3>
-        {description && <p className="text-xs text-[#B4BCCB] mt-1 max-w-md">{description}</p>}
+        <h3 className="text-sm font-semibold text-[#24141D]">{title}</h3>
+        {description && <p className="text-xs text-[#4F3B47] mt-1 max-w-md">{description}</p>}
         {action && <div className="mt-4">{action}</div>}
       </div>
     </MirrorGlassCard>
@@ -564,22 +564,22 @@ export function ErrorBanner({ error, onRetry }) {
     <motion.div
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-[#E06C75]/30 bg-[#E06C75]/10 text-[#ECEEF2]"
+      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-[#F3C4CF] bg-[#FCEBEF] text-[#24141D]"
     >
       <div className="flex items-start gap-2.5 text-sm">
-        <AlertTriangle className="w-4 h-4 text-[#E06C75] shrink-0 mt-0.5" />
+        <AlertTriangle className="w-4 h-4 text-[#B8324F] shrink-0 mt-0.5" />
         <div>
-          <p className="font-medium text-[#E06C75]">
+          <p className="font-medium text-[#B8324F]">
             {isAuth ? "Session Expired or Unauthorized" : "Telemetry Request Failed"}
           </p>
-          <p className="text-xs text-[#B4BCCB] font-mono mt-0.5">{error.message}</p>
+          <p className="text-xs text-[#4F3B47] font-mono mt-0.5">{error.message}</p>
         </div>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="px-3 py-1.5 rounded-lg bg-[#161922] hover:bg-[#1C202B] border border-white/[0.1] text-[#ECEEF2] text-xs font-medium transition-colors cursor-pointer"
+          className="px-3 py-1.5 rounded-lg bg-white/80 hover:bg-[#F6E6EC] border border-[#9D2E57]/15 text-[#3E2735] hover:text-[#24141D] text-xs font-medium transition-colors cursor-pointer"
         >
           Retry
         </button>

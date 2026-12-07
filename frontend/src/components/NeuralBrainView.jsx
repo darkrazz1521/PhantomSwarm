@@ -38,11 +38,11 @@ const WING_META = {
       { x: 155, y: 250 },
       { x: 270, y: 304 },
     ],
-    color: "#7C8CF8",
-    glow: "rgba(124, 140, 248, 0.28)",
-    pillClass: "border-[#7C8CF8]/30 bg-[#7C8CF8]/12 text-[#7C8CF8]",
-    dotClass: "bg-[#7C8CF8]",
-    borderActive: "border-[#7C8CF8]/45",
+    color: "#C2416B",
+    glow: "rgba(194, 65, 107, 0.22)",
+    pillClass: "border-[#F5C6D6] bg-[#FCECF1] text-[#C2416B]",
+    dotClass: "bg-[#C2416B]",
+    borderActive: "border-[#C2416B]/45",
   },
   squad_2: {
     id: "squad_2",
@@ -57,11 +57,11 @@ const WING_META = {
       { x: 165, y: 548 },
       { x: 285, y: 608 },
     ],
-    color: "#67B3E8",
-    glow: "rgba(103, 179, 232, 0.28)",
-    pillClass: "border-[#67B3E8]/30 bg-[#67B3E8]/12 text-[#67B3E8]",
-    dotClass: "bg-[#67B3E8]",
-    borderActive: "border-[#67B3E8]/45",
+    color: "#2668A8",
+    glow: "rgba(38, 104, 168, 0.2)",
+    pillClass: "border-[#C7DDF6] bg-[#EBF3FC] text-[#2668A8]",
+    dotClass: "bg-[#2668A8]",
+    borderActive: "border-[#2668A8]/45",
   },
   squad_3: {
     id: "squad_3",
@@ -76,11 +76,11 @@ const WING_META = {
       { x: 1045, y: 250 },
       { x: 930, y: 304 },
     ],
-    color: "#A78BFA",
-    glow: "rgba(167, 139, 250, 0.28)",
-    pillClass: "border-[#A78BFA]/30 bg-[#A78BFA]/12 text-[#A78BFA]",
-    dotClass: "bg-[#A78BFA]",
-    borderActive: "border-[#A78BFA]/45",
+    color: "#7B4EC9",
+    glow: "rgba(123, 78, 201, 0.22)",
+    pillClass: "border-[#DACDF8] bg-[#F3EEFD] text-[#7B4EC9]",
+    dotClass: "bg-[#7B4EC9]",
+    borderActive: "border-[#7B4EC9]/45",
   },
   squad_4: {
     id: "squad_4",
@@ -95,11 +95,11 @@ const WING_META = {
       { x: 1035, y: 548 },
       { x: 915, y: 608 },
     ],
-    color: "#E2B35A",
-    glow: "rgba(226, 179, 90, 0.26)",
-    pillClass: "border-[#E2B35A]/30 bg-[#E2B35A]/12 text-[#E2B35A]",
-    dotClass: "bg-[#E2B35A]",
-    borderActive: "border-[#E2B35A]/45",
+    color: "#A86416",
+    glow: "rgba(168, 100, 22, 0.2)",
+    pillClass: "border-[#F3D8AC] bg-[#FDF3E3] text-[#A86416]",
+    dotClass: "bg-[#A86416]",
+    borderActive: "border-[#A86416]/45",
   },
 };
 
@@ -175,7 +175,7 @@ function AgentInspectorBody({
   return (
     <div className="space-y-4">
       {isMobileSheet && (
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto -mt-1" />
+        <div className="w-10 h-1 rounded-full bg-[#9D2E57]/20 mx-auto -mt-1" />
       )}
 
       <div className="flex items-start justify-between gap-2">
@@ -186,24 +186,24 @@ function AgentInspectorBody({
             <span className={`w-1.5 h-1.5 rounded-full ${agent.meta.dotClass}`} />
             {agent.meta.fullLabel}
           </span>
-          <h3 className="font-display text-base font-bold text-[#ECEEF2] truncate">
+          <h3 className="font-display text-base font-bold text-[#24141D] truncate">
             {formatAgentTitle(agent.name)}
           </h3>
-          <p className="text-[11px] font-mono text-[#7D8699] truncate">{agent.name}</p>
+          <p className="text-[11px] font-mono text-[#886F7E] truncate">{agent.name}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close node inspector"
-          className="p-2 rounded-xl text-[#7D8699] hover:text-[#ECEEF2] hover:bg-white/[0.06] transition-colors cursor-pointer"
+          className="p-2 rounded-xl text-[#886F7E] hover:text-[#24141D] hover:bg-[#F8ECF0] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <div className="p-2.5 rounded-xl bg-[#0F1117] border border-white/[0.08]">
-          <span className="block text-[9px] font-mono uppercase text-[#7D8699]">Status</span>
+        <div className="p-2.5 rounded-xl bg-[#F5E7EC] border border-[#9D2E57]/[0.12]">
+          <span className="block text-[9px] font-mono uppercase text-[#886F7E]">Status</span>
           <div className="mt-1">
             <StatusBadge
               value={
@@ -214,22 +214,22 @@ function AgentInspectorBody({
             />
           </div>
         </div>
-        <div className="p-2.5 rounded-xl bg-[#0F1117] border border-white/[0.08]">
-          <span className="block text-[9px] font-mono uppercase text-[#7D8699]">Duration</span>
-          <span className="block mt-1 text-xs font-mono font-semibold text-[#ECEEF2] tabular-nums">
+        <div className="p-2.5 rounded-xl bg-[#F5E7EC] border border-[#9D2E57]/[0.12]">
+          <span className="block text-[9px] font-mono uppercase text-[#886F7E]">Duration</span>
+          <span className="block mt-1 text-xs font-mono font-semibold text-[#24141D] tabular-nums">
             {formatDurationMs(nodeState?.durationMs ?? agent.last_duration_ms)}
           </span>
         </div>
-        <div className="p-2.5 rounded-xl bg-[#0F1117] border border-white/[0.08] flex flex-col justify-between">
-          <span className="block text-[9px] font-mono uppercase text-[#7D8699]">Power</span>
+        <div className="p-2.5 rounded-xl bg-[#F5E7EC] border border-[#9D2E57]/[0.12] flex flex-col justify-between">
+          <span className="block text-[9px] font-mono uppercase text-[#886F7E]">Power</span>
           <button
             type="button"
             disabled={togglingAgent === agent.name}
             onClick={() => onToggleAgent(agent.name, !agent.enabled)}
             className={`mt-1 min-h-[28px] inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold border transition-all cursor-pointer ${
               agent.enabled
-                ? "bg-[#4DC496]/12 border-[#4DC496]/30 text-[#4DC496]"
-                : "bg-white/[0.04] border-white/[0.08] text-[#7D8699]"
+                ? "bg-[#E6F6EF] border-[#BBE6D4] text-[#197B58]"
+                : "bg-[#FFFAFB] border-[#9D2E57]/[0.12] text-[#886F7E]"
             }`}
           >
             <Power className="w-2.5 h-2.5" />
@@ -238,23 +238,23 @@ function AgentInspectorBody({
         </div>
       </div>
 
-      <div className="p-3 rounded-xl bg-[#0F1117] border border-white/[0.08] space-y-1">
-        <div className="flex items-center justify-between text-[10px] font-mono text-[#7D8699]">
+      <div className="p-3 rounded-xl bg-[#F5E7EC] border border-[#9D2E57]/[0.12] space-y-1">
+        <div className="flex items-center justify-between text-[10px] font-mono text-[#886F7E]">
           <span>{nodeState?.metricLabel ? `SIGNAL: ${nodeState.metricLabel}` : "LAST RUN"}</span>
           <span>{formatTimestamp(agent.last_run_at)}</span>
         </div>
-        <p className="text-xs text-[#B4BCCB] leading-relaxed">
+        <p className="text-xs text-[#4F3B47] leading-relaxed">
           {nodeState?.summary || agent.last_summary || "Awaiting next real swarm execution."}
         </p>
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#7D8699]">
-          <Activity className="w-3.5 h-3.5 text-[#7C8CF8]" />
+        <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#886F7E]">
+          <Activity className="w-3.5 h-3.5 text-[#C84B70]" />
           Recent Telemetry Logs
         </div>
         {logs.length === 0 ? (
-          <p className="text-[11px] font-mono text-[#7D8699] py-1">
+          <p className="text-[11px] font-mono text-[#886F7E] py-1">
             No recent log bursts recorded for {agent.name}.
           </p>
         ) : (
@@ -262,13 +262,13 @@ function AgentInspectorBody({
             {logs.map((log, i) => (
               <div
                 key={`${log.created_at || i}-${i}`}
-                className="px-2.5 py-2 rounded-lg bg-[#0F1117] border border-white/[0.08] text-[11px] font-mono"
+                className="px-2.5 py-2 rounded-lg bg-[#F5E7EC] border border-[#9D2E57]/[0.12] text-[11px] font-mono"
               >
-                <div className="flex items-center justify-between gap-2 text-[#7D8699]">
+                <div className="flex items-center justify-between gap-2 text-[#886F7E]">
                   <StatusBadge value={log.status || "ok"} />
                   <span className="tabular-nums">{formatDurationMs(log.duration_ms)}</span>
                 </div>
-                <p className="text-[#B4BCCB] mt-1 break-words">
+                <p className="text-[#4F3B47] mt-1 break-words">
                   {log.summary || "Completed execution."}
                 </p>
               </div>
@@ -398,7 +398,7 @@ export default function NeuralBrainView({
     const toColor =
       nodeMap[activeEdge.to]?.meta?.color ||
       nodeMap[activeEdge.from]?.meta?.color ||
-      "#7C8CF8";
+      "#C84B70";
     const { d, midX, midY } = makeQuadHop(fromPos, toPos);
     return {
       d,
@@ -431,30 +431,30 @@ export default function NeuralBrainView({
     <div
       className={
         cinemaMode
-          ? "fixed inset-0 z-50 bg-[#0F1117]/98 backdrop-blur-3xl flex flex-col justify-between overflow-y-auto px-3 sm:px-6 py-4"
+          ? "fixed inset-0 z-50 bg-[#FDF7F8]/98 backdrop-blur-3xl flex flex-col justify-between overflow-y-auto px-3 sm:px-6 py-4"
           : "relative"
       }
     >
-      {/* DESKTOP (lg+): Borderless, Box-Free Living Constellation directly on Matte Graphite Canvas */}
+      {/* DESKTOP (lg+): Borderless, Box-Free Living Constellation directly on Sakura Pearl Canvas */}
       <div className="hidden lg:flex flex-col relative min-h-[calc(100dvh-7.5rem)] justify-between">
         {/* Top Floating Minimal Action Cluster (Zero Box Clutter, Zero Duplicate Run Button) */}
         <div className="flex items-center justify-between gap-4 z-10 pointer-events-auto">
           <div className="inline-flex items-center gap-3 text-xs font-mono">
             <span className="relative flex h-2 w-2">
               {isFiring && (
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7C8CF8] opacity-75" />
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#C84B70] opacity-75" />
               )}
               <span
                 className={`relative inline-flex rounded-full h-2 w-2 ${
                   mode === "live"
-                    ? "bg-[#7C8CF8]"
+                    ? "bg-[#C84B70]"
                     : mode === "replaying"
-                    ? "bg-[#A78BFA]"
-                    : "bg-[#4DC496]"
+                    ? "bg-[#7B4EC9]"
+                    : "bg-[#197B58]"
                 }`}
               />
             </span>
-            <span className="text-[#B4BCCB]">
+            <span className="text-[#4F3B47]">
               {mode === "live"
                 ? `LIVE STREAM · ${telemetry?.currentStep || 0}/16 ACTIVE`
                 : mode === "replaying"
@@ -468,7 +468,7 @@ export default function NeuralBrainView({
               <button
                 type="button"
                 onClick={() => telemetry?.stopReplay?.()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#E06C75]/30 bg-[#E06C75]/12 text-xs font-mono text-[#E06C75] hover:bg-[#E06C75]/20 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#F3C4CF] bg-[#FCEBEF] text-xs font-mono text-[#B8324F] hover:bg-[#F9DDE4] transition-colors cursor-pointer"
               >
                 <Square className="w-3 h-3 fill-current" />
                 <span>Stop Replay</span>
@@ -483,9 +483,9 @@ export default function NeuralBrainView({
                     ? "Replay last real recorded execution run"
                     : "Run a Swarm Tick first to capture a replayable trace"
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-white/[0.08] bg-[#161922] hover:bg-[#1C202B] disabled:opacity-40 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#9D2E57]/15 bg-white/80 hover:bg-[#F6E6EC] disabled:opacity-45 text-xs font-mono text-[#3E2735] hover:text-[#24141D] transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-[#A78BFA]" />
+                <RotateCcw className="w-3.5 h-3.5 text-[#7B4EC9]" />
                 <span>Replay Last Run</span>
               </button>
             )}
@@ -493,16 +493,16 @@ export default function NeuralBrainView({
             <button
               type="button"
               onClick={onToggleCinemaMode}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-white/[0.08] bg-[#161922] hover:bg-[#1C202B] text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#9D2E57]/15 bg-white/80 hover:bg-[#F6E6EC] text-xs font-mono text-[#3E2735] hover:text-[#24141D] transition-colors cursor-pointer"
             >
               {cinemaMode ? (
                 <>
-                  <Minimize2 className="w-3.5 h-3.5 text-[#7C8CF8]" />
+                  <Minimize2 className="w-3.5 h-3.5 text-[#C84B70]" />
                   <span>Exit Cinema</span>
                 </>
               ) : (
                 <>
-                  <Maximize2 className="w-3.5 h-3.5 text-[#7C8CF8]" />
+                  <Maximize2 className="w-3.5 h-3.5 text-[#C84B70]" />
                   <span>Cinema Mode</span>
                 </>
               )}
@@ -516,14 +516,14 @@ export default function NeuralBrainView({
             <svg viewBox="0 0 1200 660" className="w-full h-full select-none overflow-visible">
               <defs>
                 <radialGradient id="liveCoreAura" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#7C8CF8" stopOpacity={isFiring ? "0.24" : "0.1"} />
-                  <stop offset="50%" stopColor="#67B3E8" stopOpacity={isFiring ? "0.1" : "0.04"} />
-                  <stop offset="100%" stopColor="#0F1117" stopOpacity="0" />
+                  <stop offset="0%" stopColor="#C84B70" stopOpacity={isFiring ? "0.24" : "0.12"} />
+                  <stop offset="50%" stopColor="#7B4EC9" stopOpacity={isFiring ? "0.12" : "0.05"} />
+                  <stop offset="100%" stopColor="#FDF7F8" stopOpacity="0" />
                 </radialGradient>
                 <linearGradient id="liveCoreStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#7C8CF8" />
-                  <stop offset="50%" stopColor="#A78BFA" />
-                  <stop offset="100%" stopColor="#67B3E8" />
+                  <stop offset="0%" stopColor="#C84B70" />
+                  <stop offset="50%" stopColor="#A84D8C" />
+                  <stop offset="100%" stopColor="#7B4EC9" />
                 </linearGradient>
                 <filter id="liveSynapseGlow" x="-40%" y="-40%" width="180%" height="180%">
                   <feGaussianBlur stdDeviation="2.5" result="blur" />
@@ -535,14 +535,14 @@ export default function NeuralBrainView({
               </defs>
 
               {/* Faint structural wing filigree */}
-              <g opacity="0.06" fill="none" stroke="rgba(124,140,248,0.45)">
+              <g opacity="0.16" fill="none" stroke="rgba(157,46,87,0.28)">
                 <path d="M600 340 C470 110, 120 45, 115 245 C112 340, 385 335, 600 340 Z" strokeWidth="1" />
                 <path d="M600 340 C480 390, 130 430, 165 590 C220 650, 480 550, 600 340 Z" strokeWidth="1" />
                 <path d="M600 340 C730 110, 1080 45, 1085 245 C1088 340, 815 335, 600 340 Z" strokeWidth="1" />
                 <path d="M600 340 C720 390, 1070 430, 1035 590 C980 650, 720 550, 600 340 Z" strokeWidth="1" />
               </g>
 
-              {/* Static Hairline Core -> Hub Connections (ZERO FAKE LOOPS) */}
+              {/* Static Hairline Core -> Hub Connections */}
               {SQUAD_ORDER.map((sqKey) => {
                 const meta = WING_META[sqKey];
                 const d = makeBezier(CORE, meta.hub, sqKey.endsWith("1") || sqKey.endsWith("3") ? -18 : 18);
@@ -552,31 +552,32 @@ export default function NeuralBrainView({
                     key={`static-hub-${sqKey}`}
                     d={d}
                     fill="none"
-                    stroke={meta.color}
-                    strokeOpacity={squadActive ? 0.45 : 0.14}
-                    strokeWidth={squadActive ? 2 : 1.2}
-                    style={{ transition: "stroke-opacity 240ms ease, stroke-width 240ms ease" }}
+                    stroke={squadActive ? meta.color : "rgba(157, 46, 87, 0.16)"}
+                    strokeOpacity={squadActive ? 0.65 : 1}
+                    strokeWidth={squadActive ? 2 : 1.25}
+                    style={{ transition: "stroke 240ms ease, stroke-opacity 240ms ease, stroke-width 240ms ease" }}
                   />
                 );
               })}
 
-              {/* Static Hairline Hub -> Agent Wires (Brightens cleanly once agent completes) */}
+              {/* Static Hairline Hub -> Agent Wires */}
               {graph.map((node) => {
                 const st = nodeStates[node.name]?.state || "dormant";
                 const isRunning = st === "running";
                 const isDone = st === "success";
                 const isErr = st === "error";
                 const isHover = hoveredId === node.name;
+                const wireActive = isRunning || isDone || isHover;
                 return (
                   <path
                     key={`wire-${node.name}`}
                     d={node.agentCurve}
                     fill="none"
-                    stroke={isErr ? "#E06C75" : node.meta.color}
-                    strokeOpacity={isRunning ? 0.78 : isDone ? 0.52 : isHover ? 0.45 : 0.16}
+                    stroke={isErr ? "#B8324F" : wireActive ? node.meta.color : "rgba(157, 46, 87, 0.16)"}
+                    strokeOpacity={isRunning ? 0.85 : isDone ? 0.6 : isHover ? 0.55 : 1}
                     strokeWidth={isRunning ? 2.2 : isHover ? 1.8 : 1.15}
                     strokeDasharray={node.enabled && st !== "skipped" ? undefined : "4 5"}
-                    style={{ transition: "stroke-opacity 220ms ease" }}
+                    style={{ transition: "stroke 220ms ease, stroke-opacity 220ms ease" }}
                   />
                 );
               })}
@@ -590,18 +591,18 @@ export default function NeuralBrainView({
                     fill="none"
                     stroke={activeBeam.color}
                     strokeWidth="2.8"
-                    strokeOpacity="0.85"
+                    strokeOpacity="0.88"
                     filter="url(#liveSynapseGlow)"
                   />
                   {!prefersReduced && (
-                    <circle r="4.5" fill="#ECEEF2" filter="url(#liveSynapseGlow)">
+                    <circle r="4.5" fill={activeBeam.color} filter="url(#liveSynapseGlow)">
                       <animateMotion dur="0.55s" repeatCount="indefinite">
                         <mpath href="#activeHandoffWire" />
                       </animateMotion>
                     </circle>
                   )}
 
-                  {/* Floating Matte Data Packet Pill right on the active wire midpoint */}
+                  {/* Floating Frosted Pearl Data Packet Pill right on active wire midpoint */}
                   {activeBeam.label && (
                     <g transform={`translate(${activeBeam.midX}, ${activeBeam.midY})`}>
                       <rect
@@ -610,15 +611,15 @@ export default function NeuralBrainView({
                         width="116"
                         height="24"
                         rx="12"
-                        fill="#161922"
-                        stroke={activeBeam.color}
+                        fill="rgba(255, 255, 255, 0.95)"
+                        stroke="rgba(200, 75, 112, 0.35)"
                         strokeWidth="1.2"
                       />
                       <text
                         x="0"
                         y="2.5"
                         textAnchor="middle"
-                        fill="#ECEEF2"
+                        fill="#24141D"
                         fontSize="10"
                         fontWeight="600"
                         fontFamily="var(--font-mono)"
@@ -643,10 +644,10 @@ export default function NeuralBrainView({
                       cx={meta.hub.x}
                       cy={meta.hub.y}
                       r={sqActive ? 29 : 24}
-                      fill="#161922"
+                      fill="#FFF9FB"
                       stroke={meta.color}
-                      strokeOpacity={sqActive ? 0.9 : 0.35}
-                      strokeWidth={sqActive ? 2.2 : 1.2}
+                      strokeOpacity={sqActive ? 0.92 : 0.4}
+                      strokeWidth={sqActive ? 2.2 : 1.25}
                       filter={sqActive ? "url(#liveSynapseGlow)" : undefined}
                       style={{ transition: "all 220ms ease" }}
                     />
@@ -654,7 +655,7 @@ export default function NeuralBrainView({
                       x={meta.hub.x}
                       y={meta.hub.y - 2}
                       textAnchor="middle"
-                      fill="#ECEEF2"
+                      fill="#24141D"
                       fontSize="10.5"
                       fontWeight="700"
                       fontFamily="var(--font-mono)"
@@ -667,6 +668,7 @@ export default function NeuralBrainView({
                       textAnchor="middle"
                       fill={meta.color}
                       fontSize="9"
+                      fontWeight="600"
                       fontFamily="var(--font-mono)"
                     >
                       {activeCount}/{list.length || 4}
@@ -675,7 +677,7 @@ export default function NeuralBrainView({
                       x={meta.hub.x}
                       y={meta.hub.y + (sqKey.endsWith("1") || sqKey.endsWith("3") ? -33 : 40)}
                       textAnchor="middle"
-                      fill={sqActive ? "#ECEEF2" : "#7D8699"}
+                      fill={sqActive ? "#24141D" : "#886F7E"}
                       fontSize="10"
                       fontWeight="600"
                       fontFamily="var(--font-display)"
@@ -686,7 +688,7 @@ export default function NeuralBrainView({
                 );
               })}
 
-              {/* Central Swarm Core */}
+              {/* Central Frosted Pearl Swarm Core */}
               <g>
                 <circle cx={CORE.x} cy={CORE.y} r="96" fill="url(#liveCoreAura)" />
                 {isFiring && !prefersReduced && (
@@ -698,7 +700,7 @@ export default function NeuralBrainView({
                     stroke="url(#liveCoreStroke)"
                     strokeWidth="1.4"
                     strokeDasharray="10 10"
-                    opacity="0.65"
+                    opacity="0.7"
                   >
                     <animateTransform
                       attributeName="transform"
@@ -715,9 +717,9 @@ export default function NeuralBrainView({
                   cx={CORE.x}
                   cy={CORE.y}
                   r="48"
-                  fill="#161922"
+                  fill="rgba(255, 255, 255, 0.9)"
                   stroke="url(#liveCoreStroke)"
-                  strokeOpacity={isFiring ? 0.9 : 0.4}
+                  strokeOpacity={isFiring ? 0.92 : 0.45}
                   strokeWidth={isFiring ? 2.2 : 1.4}
                   filter={isFiring ? "url(#liveSynapseGlow)" : undefined}
                 />
@@ -725,7 +727,7 @@ export default function NeuralBrainView({
                   x={CORE.x}
                   y={CORE.y - 10}
                   textAnchor="middle"
-                  fill="#B4BCCB"
+                  fill="#886F7E"
                   fontSize="8.5"
                   fontFamily="var(--font-mono)"
                   letterSpacing="1.6"
@@ -736,7 +738,7 @@ export default function NeuralBrainView({
                   x={CORE.x}
                   y={CORE.y + 11}
                   textAnchor="middle"
-                  fill="#ECEEF2"
+                  fill="#24141D"
                   fontSize="19"
                   fontWeight="700"
                   fontFamily="var(--font-mono)"
@@ -749,12 +751,13 @@ export default function NeuralBrainView({
                   textAnchor="middle"
                   fill={
                     mode === "live"
-                      ? "#7C8CF8"
+                      ? "#C84B70"
                       : mode === "replaying"
-                      ? "#A78BFA"
-                      : "#7D8699"
+                      ? "#7B4EC9"
+                      : "#886F7E"
                   }
                   fontSize="8"
+                  fontWeight="600"
                   fontFamily="var(--font-mono)"
                 >
                   {mode === "live"
@@ -775,21 +778,20 @@ export default function NeuralBrainView({
                 const isSelected = selectedAgent?.name === node.name;
                 const isHovered = hoveredId === node.name;
 
-                // Dormant rest opacity: 0.72 cleanly; skipped: 0.42; active/done: 1.0
                 const groupOpacity =
                   isRunning || isSuccess || isError || isSelected || isHovered
                     ? 1
                     : isSkipped
-                    ? 0.45
-                    : 0.72;
+                    ? 0.48
+                    : 0.84;
 
                 const strokeColor = isError
-                  ? "#E06C75"
+                  ? "#B8324F"
                   : isSuccess
-                  ? "#4DC496"
+                  ? "#197B58"
                   : isRunning || isSelected
                   ? node.meta.color
-                  : "rgba(255,255,255,0.22)";
+                  : "rgba(157, 46, 87, 0.25)";
 
                 return (
                   <g
@@ -830,7 +832,7 @@ export default function NeuralBrainView({
                       cx={node.pos.x}
                       cy={node.pos.y}
                       r={isRunning || isSelected ? 20 : 16.5}
-                      fill="#161922"
+                      fill="#FFF9FB"
                       stroke={strokeColor}
                       strokeWidth={isRunning || isSuccess || isSelected ? 2 : 1.25}
                       strokeDasharray={isSkipped ? "4 4" : undefined}
@@ -845,14 +847,14 @@ export default function NeuralBrainView({
                       r={isRunning ? 7 : 5}
                       fill={
                         isError
-                          ? "#E06C75"
+                          ? "#B8324F"
                           : isSkipped
-                          ? "#475569"
+                          ? "#B9A5B1"
                           : isSuccess
-                          ? "#4DC496"
+                          ? "#197B58"
                           : isRunning
                           ? node.meta.color
-                          : "rgba(236,238,242,0.32)"
+                          : "rgba(157, 46, 87, 0.35)"
                       }
                     />
 
@@ -861,7 +863,7 @@ export default function NeuralBrainView({
                       x={node.pos.x}
                       y={node.pos.y + 33}
                       textAnchor="middle"
-                      fill={isRunning || isSuccess || isSelected ? "#ECEEF2" : "#B4BCCB"}
+                      fill={isRunning || isSuccess || isSelected ? "#24141D" : "#3A2431"}
                       fontSize="10.2"
                       fontWeight={isRunning || isSelected ? "700" : "500"}
                       fontFamily="var(--font-mono)"
@@ -888,8 +890,9 @@ export default function NeuralBrainView({
                         x={node.pos.x}
                         y={node.pos.y + 46}
                         textAnchor="middle"
-                        fill={isError ? "#E06C75" : isSuccess ? "#4DC496" : node.meta.color}
+                        fill={isError ? "#B8324F" : isSuccess ? "#197B58" : node.meta.color}
                         fontSize="9"
+                        fontWeight="600"
                         fontFamily="var(--font-mono)"
                       >
                         {st.metricLabel}
@@ -904,7 +907,7 @@ export default function NeuralBrainView({
             </svg>
           </div>
 
-          {/* Floating Matte Node Inspector */}
+          {/* Floating Porcelain Node Inspector */}
           <AnimatePresence>
             {selectedAgent && (
               <motion.div
@@ -912,7 +915,7 @@ export default function NeuralBrainView({
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, x: 20, scale: 0.97 }}
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute top-2 right-2 w-96 z-20 rounded-2xl bg-[#161922]/96 backdrop-blur-2xl border border-white/[0.1] shadow-[0_20px_60px_rgba(0,0,0,0.65)] p-4"
+                className="absolute top-2 right-2 w-96 z-20 rounded-2xl bg-[#FFFAFB]/95 backdrop-blur-2xl border border-[#9D2E57]/[0.14] shadow-[0_20px_50px_-12px_rgba(36,20,29,0.16)] p-4"
               >
                 <AgentInspectorBody
                   agent={selectedAgent}
@@ -928,35 +931,35 @@ export default function NeuralBrainView({
         </div>
 
         {/* Bottom Borderless Hairline Live Telemetry Trace Strip */}
-        <div className="border-t border-white/[0.08] pt-3 pb-1 space-y-2 z-10">
+        <div className="border-t border-[#9D2E57]/[0.12] pt-3 pb-1 space-y-2 z-10">
           <div className="flex items-center justify-between gap-4 text-xs font-mono">
             <div className="flex items-center gap-2.5 min-w-0">
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   mode === "live"
-                    ? "bg-[#7C8CF8] animate-pulse"
+                    ? "bg-[#C84B70] animate-pulse"
                     : mode === "replaying"
-                    ? "bg-[#A78BFA] animate-pulse"
-                    : "bg-[#7D8699]"
+                    ? "bg-[#7B4EC9] animate-pulse"
+                    : "bg-[#886F7E]"
                 }`}
               />
-              <span className="text-[#ECEEF2] truncate">{activeTraceText}</span>
+              <span className="text-[#24141D] truncate">{activeTraceText}</span>
               {activeAgent && (
-                <span className="text-[#7C8CF8] shrink-0">
+                <span className="text-[#C84B70] shrink-0">
                   (<LiveElapsedTimer active={Boolean(activeAgent)} />)
                 </span>
               )}
             </div>
 
-            <span className="text-[#7D8699] tabular-nums shrink-0">{progressPct}%</span>
+            <span className="text-[#886F7E] tabular-nums shrink-0">{progressPct}%</span>
           </div>
 
           {/* 0 -> 100% Sleek Hairline Progress Bar */}
-          <div className="h-[2px] w-full bg-white/[0.08] overflow-hidden rounded-full">
+          <div className="h-[2px] w-full bg-[#9D2E57]/[0.10] overflow-hidden rounded-full">
             <motion.div
               animate={{ width: `${progressPct}%` }}
               transition={{ duration: 0.25, ease: "easeOut" }}
-              className="h-full bg-gradient-to-r from-[#7C8CF8] via-[#A78BFA] to-[#67B3E8]"
+              className="h-full bg-gradient-to-r from-[#C84B70] via-[#A84D8C] to-[#7B4EC9]"
             />
           </div>
         </div>
@@ -968,26 +971,26 @@ export default function NeuralBrainView({
         <div
           className={`sticky ${
             cinemaMode ? "top-0" : "top-14"
-          } z-20 -mx-3.5 px-3.5 py-3 bg-[#161922]/92 backdrop-blur-2xl border-b border-white/[0.08] space-y-2.5`}
+          } z-20 -mx-3.5 px-3.5 py-3 bg-[#FFFAFB]/92 backdrop-blur-2xl border-b border-[#9D2E57]/[0.12] space-y-2.5`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="relative flex h-2.5 w-2.5 shrink-0">
                 {isFiring && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7C8CF8] opacity-75" />
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#C84B70] opacity-75" />
                 )}
                 <span
                   className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
                     mode === "live"
-                      ? "bg-[#7C8CF8]"
+                      ? "bg-[#C84B70]"
                       : mode === "replaying"
-                      ? "bg-[#A78BFA]"
-                      : "bg-[#4DC496]"
+                      ? "bg-[#7B4EC9]"
+                      : "bg-[#197B58]"
                   }`}
                 />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-mono font-semibold text-[#ECEEF2] truncate">
+                <p className="text-xs font-mono font-semibold text-[#24141D] truncate">
                   {mode === "live"
                     ? `Step ${String(telemetry?.currentStep || 0).padStart(2, "0")}/16 · Live`
                     : mode === "replaying"
@@ -1008,7 +1011,7 @@ export default function NeuralBrainView({
                     return (
                       <span
                         key={sqKey}
-                        className="inline-flex items-center gap-1 text-[10px] font-mono text-[#7D8699]"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono text-[#886F7E]"
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
@@ -1016,7 +1019,7 @@ export default function NeuralBrainView({
                               ? `${meta.dotClass} animate-ping`
                               : sqDone
                               ? meta.dotClass
-                              : "bg-white/20"
+                              : "bg-[#DEC3CD]"
                           }`}
                         />
                         {meta.shortLabel}
@@ -1032,7 +1035,7 @@ export default function NeuralBrainView({
                 <button
                   type="button"
                   onClick={() => telemetry?.stopReplay?.()}
-                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[#E06C75]/30 bg-[#E06C75]/12 text-[11px] font-mono text-[#E06C75] cursor-pointer"
+                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[#F3C4CF] bg-[#FCEBEF] text-[11px] font-mono text-[#B8324F] cursor-pointer"
                 >
                   <Square className="w-3 h-3 fill-current" />
                   <span>Stop</span>
@@ -1042,9 +1045,9 @@ export default function NeuralBrainView({
                   type="button"
                   disabled={mode === "live" || !hasReplay}
                   onClick={() => telemetry?.startReplay?.()}
-                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-white/[0.08] bg-[#0F1117] disabled:opacity-40 text-[11px] font-mono text-[#B4BCCB] cursor-pointer"
+                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[#9D2E57]/15 bg-white/80 hover:bg-[#F6E6EC] disabled:opacity-45 text-[11px] font-mono text-[#3E2735] cursor-pointer"
                 >
-                  <RotateCcw className="w-3 h-3 text-[#A78BFA]" />
+                  <RotateCcw className="w-3 h-3 text-[#7B4EC9]" />
                   <span>Replay</span>
                 </button>
               )}
@@ -1053,7 +1056,7 @@ export default function NeuralBrainView({
                 type="button"
                 disabled={mode === "live"}
                 onClick={onRunTick}
-                className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-[#ECEEF2] hover:bg-[#FFFFFF] disabled:opacity-75 text-[11px] font-semibold text-[#0F1117] cursor-pointer"
+                className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-gradient-to-r from-[#C84B70] to-[#A63D6E] hover:from-[#B83E63] hover:to-[#953160] disabled:opacity-75 text-[11px] font-semibold text-[#FFFDFD] shadow-[0_4px_14px_-4px_rgba(200,75,112,0.4)] cursor-pointer"
               >
                 <Play className="w-3 h-3 fill-current" />
                 <span>{mode === "live" ? "Live..." : "Run"}</span>
@@ -1061,11 +1064,11 @@ export default function NeuralBrainView({
             </div>
           </div>
 
-          <div className="h-[2px] w-full bg-white/[0.08] overflow-hidden rounded-full">
+          <div className="h-[2px] w-full bg-[#9D2E57]/[0.10] overflow-hidden rounded-full">
             <motion.div
               animate={{ width: `${progressPct}%` }}
               transition={{ duration: 0.25 }}
-              className="h-full bg-gradient-to-r from-[#7C8CF8] via-[#A78BFA] to-[#67B3E8]"
+              className="h-full bg-gradient-to-r from-[#C84B70] via-[#A84D8C] to-[#7B4EC9]"
             />
           </div>
 
@@ -1077,7 +1080,7 @@ export default function NeuralBrainView({
                   userScrolledRef.current = false;
                   setAutoFollowPaused(false);
                 }}
-                className="text-[10px] font-mono text-[#7C8CF8] underline cursor-pointer"
+                className="text-[10px] font-mono text-[#C84B70] underline cursor-pointer"
               >
                 Resume follow active neuron
               </button>
@@ -1094,10 +1097,10 @@ export default function NeuralBrainView({
             return (
               <div key={`spine-${sqKey}`} className="space-y-2">
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#B4BCCB] font-semibold">
+                  <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#4F3B47] font-semibold">
                     {meta.index} · {meta.label}
                   </span>
-                  <span className="text-[10px] font-mono text-[#7D8699]">4 Neurons</span>
+                  <span className="text-[10px] font-mono text-[#886F7E]">4 Neurons</span>
                 </div>
 
                 <div className="relative pl-7 space-y-2.5">
@@ -1127,10 +1130,10 @@ export default function NeuralBrainView({
                             className="absolute -left-[18px] top-6 bottom-[-14px] w-[2px] transition-colors duration-300"
                             style={{
                               backgroundColor: isError
-                                ? "#E06C75"
+                                ? "#B8324F"
                                 : segmentLit
                                 ? meta.color
-                                : "rgba(255,255,255,0.08)",
+                                : "rgba(157, 46, 87, 0.14)",
                             }}
                           />
                         )}
@@ -1144,7 +1147,7 @@ export default function NeuralBrainView({
                             className="absolute -left-1 top-[86%] z-10 pointer-events-none"
                           >
                             <span
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#161922] border text-[10px] font-mono text-[#ECEEF2] shadow-lg"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/95 border text-[10px] font-mono text-[#24141D] shadow-sm"
                               style={{ borderColor: meta.color }}
                             >
                               <span
@@ -1158,19 +1161,19 @@ export default function NeuralBrainView({
 
                         {/* Neuron Pulse Dot on Spine */}
                         <span
-                          className={`absolute -left-[22px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border-2 border-[#0F1117] transition-all ${
+                          className={`absolute -left-[22px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border-2 border-[#FDF7F8] transition-all ${
                             isRunning ? "scale-125" : ""
                           }`}
                           style={{
                             backgroundColor: isError
-                              ? "#E06C75"
+                              ? "#B8324F"
                               : isSkipped
-                              ? "#475569"
+                              ? "#B9A5B1"
                               : isSuccess
-                              ? "#4DC496"
+                              ? "#197B58"
                               : isRunning
                               ? meta.color
-                              : "rgba(255,255,255,0.2)",
+                              : "rgba(157, 46, 87, 0.28)",
                           }}
                         />
 
@@ -1180,25 +1183,25 @@ export default function NeuralBrainView({
                           onClick={() => onSelectAgent?.(agent.name)}
                           className={`w-full text-left p-3.5 rounded-2xl border backdrop-blur-xl transition-all cursor-pointer ${
                             isRunning
-                              ? `bg-[#1C202B] ${meta.borderActive}`
+                              ? `bg-[#FFFAFB] ${meta.borderActive} shadow-sm`
                               : isSelected
-                              ? "bg-[#5B6AD0]/15 border-[#7C8CF8]/45"
+                              ? "bg-[#FCECF1]/80 border-[#C84B70]/45"
                               : isSuccess
-                              ? "bg-[#161922] border-[#4DC496]/25"
-                              : "bg-[#161922]/75 border-white/[0.08]"
+                              ? "bg-[#E6F6EF]/60 border-[#BBE6D4]"
+                              : "bg-[#FFFAFB]/85 border-[#9D2E57]/[0.12]"
                           } ${isSkipped ? "opacity-55" : ""}`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-mono text-[#7D8699] tabular-nums">
+                                <span className="text-[10px] font-mono text-[#886F7E] tabular-nums">
                                   {String(agent.stepIndex).padStart(2, "0")}
                                 </span>
-                                <p className="font-display text-sm font-semibold text-[#ECEEF2] truncate">
+                                <p className="font-display text-sm font-semibold text-[#24141D] truncate">
                                   {formatAgentTitle(agent.name)}
                                 </p>
                               </div>
-                              <p className="text-[11px] font-mono text-[#B4BCCB] truncate mt-0.5">
+                              <p className="text-[11px] font-mono text-[#4F3B47] truncate mt-0.5">
                                 {st.summary || agent.last_summary || agent.name}
                               </p>
                             </div>
@@ -1206,7 +1209,7 @@ export default function NeuralBrainView({
                             <div className="flex flex-col items-end gap-1 shrink-0">
                               {isRunning ? (
                                 <span
-                                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono border bg-[#7C8CF8]/12 text-[#ECEEF2]"
+                                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono border bg-[#C84B70]/10 text-[#24141D]"
                                   style={{ borderColor: meta.color }}
                                 >
                                   <span className="w-2 h-2 rounded-full tick-conic-spinner" />
@@ -1224,7 +1227,7 @@ export default function NeuralBrainView({
                                 />
                               )}
                               {!isRunning && (st.metricLabel || agent.last_duration_ms !== null) && (
-                                <span className="text-[10px] font-mono text-[#7D8699] tabular-nums">
+                                <span className="text-[10px] font-mono text-[#886F7E] tabular-nums">
                                   {st.metricLabel ? `${st.metricLabel} · ` : ""}
                                   {formatDurationMs(st.durationMs ?? agent.last_duration_ms)}
                                 </span>
@@ -1250,7 +1253,7 @@ export default function NeuralBrainView({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
               onClick={() => onSelectAgent?.(null)}
-              className="fixed inset-0 z-50 lg:hidden flex items-end bg-[#0F1117]/80 backdrop-blur-sm"
+              className="fixed inset-0 z-50 lg:hidden flex items-end bg-[#24141D]/25 backdrop-blur-sm"
             >
               <motion.div
                 initial={{ y: "100%" }}
@@ -1258,7 +1261,7 @@ export default function NeuralBrainView({
                 exit={{ y: "100%" }}
                 transition={{ type: "spring", stiffness: 360, damping: 34 }}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full rounded-t-3xl bg-[#161922] border-t border-white/[0.1] p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto shadow-2xl"
+                className="w-full rounded-t-3xl bg-[#FFFAFB]/95 backdrop-blur-2xl border-t border-[#9D2E57]/[0.14] p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto shadow-2xl"
               >
                 <AgentInspectorBody
                   agent={selectedAgent}

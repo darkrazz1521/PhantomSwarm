@@ -223,7 +223,7 @@ export default function CommandPalette({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-[#0F1117]/80 backdrop-blur-md flex items-start justify-center pt-16 sm:pt-24 px-4"
+          className="fixed inset-0 z-50 bg-[#24141D]/25 backdrop-blur-md flex items-start justify-center pt-16 sm:pt-24 px-4"
         >
           <motion.div
             initial={{ opacity: 0, y: -12, scale: 0.97 }}
@@ -232,23 +232,23 @@ export default function CommandPalette({
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleKeyDown}
-            className="w-full max-w-2xl rounded-2xl bg-[#161922] backdrop-blur-2xl border border-white/[0.1] shadow-[0_24px_80px_rgba(0,0,0,0.65)] overflow-hidden"
+            className="w-full max-w-2xl rounded-2xl bg-[#FFFAFB]/92 backdrop-blur-2xl border border-[#9D2E57]/[0.14] shadow-[0_24px_70px_-14px_rgba(36,20,29,0.20)] overflow-hidden"
           >
             {/* Search Input Bar */}
-            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.08]">
-              <Search className="w-4 h-4 text-[#7C8CF8] shrink-0" />
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#9D2E57]/[0.12]">
+              <Search className="w-4 h-4 text-[#C84B70] shrink-0" />
               <input
                 ref={inputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search agents, views, assets, programs, or run actions..."
-                className="flex-1 bg-transparent text-sm text-[#ECEEF2] placeholder:text-[#7D8699] focus:outline-none font-mono"
+                className="flex-1 bg-transparent text-sm text-[#24141D] placeholder:text-[#886F7E] focus:outline-none font-mono"
               />
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1 rounded-lg text-[#7D8699] hover:text-[#ECEEF2] hover:bg-white/[0.06] transition-colors cursor-pointer"
+                className="p-1 rounded-lg text-[#886F7E] hover:text-[#24141D] hover:bg-[#F8ECF0] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -257,7 +257,7 @@ export default function CommandPalette({
             {/* Results List */}
             <div className="max-h-96 overflow-y-auto p-2 space-y-1">
               {items.length === 0 ? (
-                <div className="py-10 text-center text-xs font-mono text-[#7D8699]">
+                <div className="py-10 text-center text-xs font-mono text-[#886F7E]">
                   No matching views, agents, assets, or actions.
                 </div>
               ) : (
@@ -275,28 +275,28 @@ export default function CommandPalette({
                       }}
                       className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
                         isActive
-                          ? "bg-[#5B6AD0]/18 border border-[#7C8CF8]/35"
-                          : "border border-transparent hover:bg-white/[0.03]"
+                          ? "bg-[#C84B70]/10 border border-[#C84B70]/25"
+                          : "border border-transparent hover:bg-[#F8ECF0]"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-[#0F1117] border border-white/[0.08] flex items-center justify-center shrink-0">
-                          <Icon className={`w-4 h-4 ${isActive ? "text-[#7C8CF8]" : "text-[#7D8699]"}`} />
+                        <div className="w-8 h-8 rounded-lg bg-[#F5E7EC] border border-[#9D2E57]/[0.12] flex items-center justify-center shrink-0">
+                          <Icon className={`w-4 h-4 ${isActive ? "text-[#C84B70]" : "text-[#886F7E]"}`} />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-medium text-[#ECEEF2] truncate">
+                          <p className="text-xs sm:text-sm font-medium text-[#24141D] truncate">
                             {item.label}
                           </p>
-                          <p className="text-[11px] font-mono text-[#7D8699] truncate">
+                          <p className="text-[11px] font-mono text-[#886F7E] truncate">
                             {item.subtitle}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="px-2 py-0.5 rounded-md bg-[#0F1117] border border-white/[0.08] text-[10px] font-mono text-[#B4BCCB]">
+                        <span className="px-2 py-0.5 rounded-md bg-[#F5E7EC] border border-[#9D2E57]/[0.12] text-[10px] font-mono text-[#4F3B47]">
                           {item.category}
                         </span>
-                        {isActive && <CornerDownLeft className="w-3.5 h-3.5 text-[#7C8CF8]" />}
+                        {isActive && <CornerDownLeft className="w-3.5 h-3.5 text-[#C84B70]" />}
                       </div>
                     </button>
                   );
@@ -305,7 +305,7 @@ export default function CommandPalette({
             </div>
 
             {/* Footer Hints */}
-            <div className="px-4 py-2 border-t border-white/[0.08] bg-[#0F1117]/75 flex items-center justify-between text-[10px] font-mono text-[#7D8699]">
+            <div className="px-4 py-2 border-t border-[#9D2E57]/[0.12] bg-[#F5E7EC]/65 flex items-center justify-between text-[10px] font-mono text-[#886F7E]">
               <span>↑↓ Navigate · Enter Execute</span>
               <span>ESC Close · Ctrl+K Toggle</span>
             </div>

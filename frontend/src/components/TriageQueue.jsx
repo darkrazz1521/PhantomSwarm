@@ -30,23 +30,23 @@ function severityBeamClass(severity, score) {
   const s = String(severity || "").toLowerCase();
   const num = Number(score) || 0;
   if (s === "critical" || s === "high" || num >= 7.0) {
-    return "bg-[#E06C75]";
+    return "bg-[#B8324F]";
   }
   if (s === "medium" || num >= 4.0) {
-    return "bg-[#E2B35A]";
+    return "bg-[#A86416]";
   }
-  return "bg-[#67B3E8]";
+  return "bg-[#2668A8]";
 }
 
 function cvssBarColor(score) {
   const num = Number(score) || 0;
   if (num >= 7.0) {
-    return "bg-[#E06C75]";
+    return "bg-[#B8324F]";
   }
   if (num >= 4.0) {
-    return "bg-[#E2B35A]";
+    return "bg-[#A86416]";
   }
-  return "bg-[#4DC496]";
+  return "bg-[#197B58]";
 }
 
 export default function TriageQueue({
@@ -87,7 +87,7 @@ export default function TriageQueue({
       <ErrorBanner error={error} onRetry={onRetry} />
 
       {/* Open Hairline Filter Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.08]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#9D2E57]/[0.12]">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
           {FINDING_FILTERS.map((st) => {
             const active = statusFilter === st;
@@ -97,7 +97,7 @@ export default function TriageQueue({
                 type="button"
                 onClick={() => onStatusFilterChange(st)}
                 className={`relative shrink-0 px-3.5 py-2.5 text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
-                  active ? "text-[#ECEEF2] font-semibold" : "text-[#7D8699] hover:text-[#B4BCCB]"
+                  active ? "text-[#24141D] font-semibold" : "text-[#886F7E] hover:text-[#4F3B47]"
                 }`}
               >
                 <span>{st}</span>
@@ -105,14 +105,14 @@ export default function TriageQueue({
                   <motion.span
                     layoutId="triageFilterPill"
                     transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#7C8CF8]"
+                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#C84B70]"
                   />
                 )}
               </button>
             );
           })}
         </div>
-        <span className="text-[11px] sm:text-xs font-mono text-[#7D8699] tabular-nums pb-2 sm:pb-0 shrink-0">
+        <span className="text-[11px] sm:text-xs font-mono text-[#886F7E] tabular-nums pb-2 sm:pb-0 shrink-0">
           {data?.total ?? items.length} findings
         </span>
       </div>
@@ -125,7 +125,7 @@ export default function TriageQueue({
         />
       ) : (
         <div>
-          <StaggerList className="border-t border-white/[0.08]">
+          <StaggerList className="border-t border-[#9D2E57]/[0.12]">
             <AnimatePresence mode="popLayout" initial={false}>
               {paginatedItems.map((finding, idx) => {
                 const fid = finding.id || `${finding.asset_domain}-${finding.dedup_key}`;
@@ -164,15 +164,15 @@ export default function TriageQueue({
                         <div className="flex flex-wrap items-center gap-2">
                           <SeverityBadge severity={finding.severity} cvssScore={score} />
                           <StatusBadge value={finding.status} />
-                          <span className="text-xs font-mono text-[#67B3E8] break-all">
+                          <span className="text-xs font-mono text-[#2668A8] break-all">
                             {finding.asset_domain}
                           </span>
                           <CopyButton compact text={finding.asset_domain} label="Copy" copiedLabel="Copied" />
                         </div>
-                        <h3 className="font-display text-sm sm:text-base font-semibold text-[#ECEEF2] break-words">
+                        <h3 className="font-display text-sm sm:text-base font-semibold text-[#24141D] break-words">
                           {finding.title}
                         </h3>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[#7D8699] tabular-nums">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[#886F7E] tabular-nums">
                           <span>Type: {finding.finding_type}</span>
                           <span>Program: {finding.program_id || "—"}</span>
                           <span>Created: {formatTimestamp(finding.created_at)}</span>
@@ -187,7 +187,7 @@ export default function TriageQueue({
                             whileTap={{ scale: 0.96 }}
                             disabled={isUpdating || finding.status === "verified"}
                             onClick={() => onUpdateStatus(finding.id, "verified")}
-                            className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#4DC496]/12 hover:bg-[#4DC496]/20 border border-[#4DC496]/25 text-[#4DC496] text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
+                            className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E6F6EF] hover:bg-[#D5EFE3] border border-[#BBE6D4] text-[#197B58] text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
                           >
                             {isUpdating ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -201,7 +201,7 @@ export default function TriageQueue({
                             whileTap={{ scale: 0.96 }}
                             disabled={isUpdating || finding.status === "dismissed"}
                             onClick={() => onUpdateStatus(finding.id, "dismissed")}
-                            className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E06C75]/12 hover:bg-[#E06C75]/20 border border-[#E06C75]/25 text-[#E06C75] text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
+                            className="min-h-[42px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FCEBEF] hover:bg-[#F9DDE4] border border-[#F3C4CF] text-[#B8324F] text-xs font-mono transition-colors disabled:opacity-35 cursor-pointer"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             <span>Dismiss</span>
@@ -213,13 +213,13 @@ export default function TriageQueue({
                     {/* Razor-thin 2px Animated CVSS Score Hairline Bar */}
                     {score !== undefined && score !== null && (
                       <div className="space-y-1 max-w-xl">
-                        <div className="flex items-center justify-between text-[10px] font-mono text-[#7D8699] tabular-nums">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-[#886F7E] tabular-nums">
                           <span>CVSS BASE SCORE</span>
-                          <span className="text-[#ECEEF2] font-semibold">
+                          <span className="text-[#24141D] font-semibold">
                             {Number(score).toFixed(1)} / 10.0
                           </span>
                         </div>
-                        <div className="h-[2px] bg-white/[0.08] overflow-hidden rounded-full">
+                        <div className="h-[2px] bg-[#9D2E57]/[0.10] overflow-hidden rounded-full">
                           <motion.div
                             initial={{ width: 0 }}
                             animate={{ width: `${pct}%` }}
@@ -232,8 +232,8 @@ export default function TriageQueue({
 
                     {/* Concise 2-line Triage Summary */}
                     {finding.llm_reasoning && (
-                      <p className="text-xs text-[#B4BCCB] leading-relaxed break-words border-l border-[#A78BFA]/35 pl-3 line-clamp-2">
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-[#A78BFA] mr-2">
+                      <p className="text-xs text-[#4F3B47] leading-relaxed break-words border-l border-[#7B4EC9]/35 pl-3 line-clamp-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-[#7B4EC9] mr-2 font-semibold">
                           Triage:
                         </span>
                         {finding.llm_reasoning}
@@ -246,10 +246,10 @@ export default function TriageQueue({
                         <button
                           type="button"
                           onClick={() => toggleEvidence(fid)}
-                          className="inline-flex items-center gap-1.5 py-1 text-xs font-mono text-[#7D8699] hover:text-[#ECEEF2] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 py-1 text-xs font-mono text-[#886F7E] hover:text-[#24141D] transition-colors cursor-pointer"
                         >
                           <ChevronDown
-                            className={`w-3.5 h-3.5 text-[#7C8CF8] transition-transform duration-200 ${
+                            className={`w-3.5 h-3.5 text-[#C84B70] transition-transform duration-200 ${
                               isExpanded ? "rotate-180" : ""
                             }`}
                           />
@@ -259,21 +259,21 @@ export default function TriageQueue({
                         </button>
 
                         <SmoothAccordion open={isExpanded}>
-                          <div className="mt-2.5 pt-3 border-t border-white/[0.08] space-y-4">
+                          <div className="mt-2.5 pt-3 border-t border-[#9D2E57]/[0.12] space-y-4">
                             {finding.llm_reasoning && finding.llm_reasoning.length > 140 && (
-                              <div className="border-l border-[#A78BFA]/35 pl-3">
-                                <span className="block text-[10px] font-mono uppercase tracking-wider text-[#A78BFA] mb-1">
+                              <div className="border-l border-[#7B4EC9]/35 pl-3">
+                                <span className="block text-[10px] font-mono uppercase tracking-wider text-[#7B4EC9] mb-1 font-semibold">
                                   Full Triage Reasoning
                                 </span>
-                                <p className="text-xs text-[#B4BCCB] leading-relaxed break-words">
+                                <p className="text-xs text-[#4F3B47] leading-relaxed break-words">
                                   {finding.llm_reasoning}
                                 </p>
                               </div>
                             )}
 
                             {finding.remediation && (
-                              <div className="border-l border-[#7C8CF8]/35 pl-3 space-y-1">
-                                <span className="block text-[10px] font-mono uppercase tracking-wider text-[#7C8CF8]">
+                              <div className="border-l border-[#C84B70]/40 pl-3 space-y-1">
+                                <span className="block text-[10px] font-mono uppercase tracking-wider text-[#C84B70] font-semibold">
                                   Remediation Guidance
                                 </span>
                                 <MarkdownPreview markdown={finding.remediation} />
@@ -282,7 +282,7 @@ export default function TriageQueue({
 
                             <div>
                               <div className="flex items-center justify-between mb-1.5">
-                                <span className="text-[10px] font-mono uppercase tracking-wider text-[#7D8699]">
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-[#886F7E]">
                                   Raw Finding Evidence
                                 </span>
                                 <CopyButton
@@ -292,7 +292,7 @@ export default function TriageQueue({
                                   compact
                                 />
                               </div>
-                              <pre className="p-3.5 rounded-r-xl border-l-2 border-[#7C8CF8]/40 bg-[#161922] text-[11px] font-mono text-[#D8DEE9] overflow-x-auto max-w-full leading-relaxed">
+                              <pre className="p-3.5 rounded-r-xl border border-[#E8D2DA] border-l-2 border-l-[#C84B70]/50 bg-[#F8EDF1] text-[11px] font-mono text-[#2C1925] overflow-x-auto max-w-full leading-relaxed">
                                 {evidenceText}
                               </pre>
                             </div>
@@ -307,8 +307,8 @@ export default function TriageQueue({
           </StaggerList>
 
           {totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/[0.08]">
-              <span className="text-xs font-mono text-[#7D8699] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#9D2E57]/[0.12]">
+              <span className="text-xs font-mono text-[#886F7E] tabular-nums">
                 Showing {(safePage - 1) * ITEMS_PER_PAGE + 1}–
                 {Math.min(safePage * ITEMS_PER_PAGE, items.length)} of {items.length} · Page{" "}
                 {safePage} of {totalPages}
@@ -318,7 +318,7 @@ export default function TriageQueue({
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setClientPage((p) => Math.max(1, p - 1))}
-                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] disabled:opacity-35 cursor-pointer"
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#4F3B47] hover:text-[#24141D] disabled:opacity-35 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   Prev
@@ -340,8 +340,8 @@ export default function TriageQueue({
                       onClick={() => setClientPage(pNum)}
                       className={`min-w-[30px] min-h-[34px] px-2 text-xs font-mono tabular-nums cursor-pointer transition-colors border-b-2 ${
                         pNum === safePage
-                          ? "border-[#7C8CF8] text-[#ECEEF2] font-semibold"
-                          : "border-transparent text-[#7D8699] hover:text-[#ECEEF2]"
+                          ? "border-[#C84B70] text-[#24141D] font-semibold"
+                          : "border-transparent text-[#886F7E] hover:text-[#24141D]"
                       }`}
                     >
                       {pNum}
@@ -352,7 +352,7 @@ export default function TriageQueue({
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setClientPage((p) => Math.min(totalPages, p + 1))}
-                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] disabled:opacity-35 cursor-pointer"
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-[#4F3B47] hover:text-[#24141D] disabled:opacity-35 cursor-pointer"
                 >
                   Next
                   <ChevronRight className="w-3.5 h-3.5" />
