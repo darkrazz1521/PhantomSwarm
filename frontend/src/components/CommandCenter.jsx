@@ -33,10 +33,10 @@ const SQUAD_META = [
     shortCode: "S1",
     shortLabel: "Discovery",
     label: "01 Discovery",
-    dotColor: "bg-rose-400",
-    textAccent: "text-rose-300",
-    barLeft: "border-l-rose-400/80",
-    accentHex: "#FB7185",
+    dotColor: "bg-[#7C8CF8]",
+    textAccent: "text-[#7C8CF8]",
+    barLeft: "border-l-[#7C8CF8]",
+    accentHex: "#7C8CF8",
   },
   {
     key: "squad_2",
@@ -44,10 +44,10 @@ const SQUAD_META = [
     shortCode: "S2",
     shortLabel: "Surface Intel",
     label: "02 Surface Intel",
-    dotColor: "bg-sky-400",
-    textAccent: "text-sky-300",
-    barLeft: "border-l-sky-400/80",
-    accentHex: "#38BDF8",
+    dotColor: "bg-[#67B3E8]",
+    textAccent: "text-[#67B3E8]",
+    barLeft: "border-l-[#67B3E8]",
+    accentHex: "#67B3E8",
   },
   {
     key: "squad_3",
@@ -55,10 +55,10 @@ const SQUAD_META = [
     shortCode: "S3",
     shortLabel: "Advisory & Triage",
     label: "03 Advisory & Triage",
-    dotColor: "bg-purple-400",
-    textAccent: "text-purple-300",
-    barLeft: "border-l-purple-400/80",
-    accentHex: "#C084FC",
+    dotColor: "bg-[#A78BFA]",
+    textAccent: "text-[#A78BFA]",
+    barLeft: "border-l-[#A78BFA]",
+    accentHex: "#A78BFA",
   },
   {
     key: "squad_4",
@@ -66,10 +66,10 @@ const SQUAD_META = [
     shortCode: "S4",
     shortLabel: "Reporting & Alerts",
     label: "04 Reporting & Alerts",
-    dotColor: "bg-amber-400",
-    textAccent: "text-amber-300",
-    barLeft: "border-l-amber-400/80",
-    accentHex: "#FBBF24",
+    dotColor: "bg-[#E2B35A]",
+    textAccent: "text-[#E2B35A]",
+    barLeft: "border-l-[#E2B35A]",
+    accentHex: "#E2B35A",
   },
 ];
 
@@ -167,48 +167,48 @@ export default function CommandCenter({
       value: overview?.programs_count ?? 0,
       sub: "HackerOne / Bugcrowd",
       icon: Layers,
-      accent: "text-rose-300",
+      accent: "text-[#7C8CF8]",
       barPct: Math.min(100, (overview?.programs_count ?? 0) * 5),
-      barClass: "from-rose-400 to-pink-400",
+      barClass: "bg-[#7C8CF8]",
     },
     {
       label: "In-Scope Domains",
       value: overview?.in_scope_domains_count ?? 0,
       sub: "Root watch targets",
       icon: Globe,
-      accent: "text-sky-300",
+      accent: "text-[#67B3E8]",
       barPct: Math.min(100, (overview?.in_scope_domains_count ?? 0) * 4),
-      barClass: "from-sky-400 to-cyan-300",
+      barClass: "bg-[#67B3E8]",
     },
     {
       label: "Total Assets",
       value: totalAssets,
       sub: `${newAssets} newly found`,
       icon: Radar,
-      accent: "text-purple-300",
+      accent: "text-[#A78BFA]",
       barPct: totalAssets > 0 ? Math.max(12, Math.round((newAssets / totalAssets) * 100)) : 0,
-      barClass: "from-rose-400 via-purple-400 to-sky-400",
+      barClass: "bg-[#A78BFA]",
     },
     {
       label: "Triaged Findings",
       value: triagedCount,
       sub: `${rawCount} awaiting triage`,
       icon: ShieldAlert,
-      accent: "text-amber-300",
+      accent: "text-[#E2B35A]",
       barPct:
         triagedCount + rawCount > 0
           ? Math.max(10, Math.round((triagedCount / (triagedCount + rawCount)) * 100))
           : 0,
-      barClass: "from-amber-400 to-rose-400",
+      barClass: "bg-[#E2B35A]",
     },
     {
       label: "Draft Reports",
       value: overview?.reports_count ?? 0,
       sub: `${overview?.cves_count ?? 0} NVD CVEs`,
       icon: FileText,
-      accent: "text-pink-300",
+      accent: "text-[#7C8CF8]",
       barPct: Math.min(100, (overview?.reports_count ?? 0) * 12),
-      barClass: "from-pink-400 to-purple-400",
+      barClass: "bg-[#7C8CF8]",
     },
     {
       label: "Active Agents",
@@ -219,9 +219,9 @@ export default function CommandCenter({
           ? `${totalAgents - activeAgents} paused`
           : "All squads live",
       icon: Cpu,
-      accent: activeAgents === totalAgents ? "text-emerald-300" : "text-amber-300",
+      accent: activeAgents === totalAgents ? "text-[#4DC496]" : "text-[#E2B35A]",
       barPct: totalAgents > 0 ? Math.round((activeAgents / totalAgents) * 100) : 0,
-      barClass: "from-emerald-400 to-sky-400",
+      barClass: activeAgents === totalAgents ? "bg-[#4DC496]" : "bg-[#E2B35A]",
     },
   ];
 
@@ -230,40 +230,40 @@ export default function CommandCenter({
       <ErrorBanner error={error} onRetry={onRetry} />
 
       {/* A. Open Hairline Telemetry Ribbon (ZERO BOXES) */}
-      <section className="border-y border-white/[0.07]">
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07]">
+      <section className="border-y border-white/[0.08]">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
           {ribbonMetrics.map((kpi, idx) => {
             const Icon = kpi.icon;
             return (
               <div
                 key={kpi.label}
                 className={`relative py-4 px-4 sm:px-5 flex flex-col justify-between ${
-                  idx % 2 === 0 ? "border-r sm:border-r-0 border-white/[0.07]" : ""
-                } ${idx >= 3 ? "sm:border-t xl:border-t-0 border-white/[0.07]" : ""}`}
+                  idx % 2 === 0 ? "border-r sm:border-r-0 border-white/[0.08]" : ""
+                } ${idx >= 3 ? "sm:border-t xl:border-t-0 border-white/[0.08]" : ""}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-rose-200/55 truncate">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#7D8699] truncate">
                     {kpi.label}
                   </span>
                   <Icon className={`w-3.5 h-3.5 shrink-0 ${kpi.accent}`} />
                 </div>
 
-                <div className="mt-2 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-rose-50 tabular-nums">
+                <div className="mt-2 font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[#ECEEF2] tabular-nums">
                   <CountUpNumber value={kpi.value} />
                   {kpi.suffix && (
-                    <span className="text-sm font-normal text-rose-200/45">{kpi.suffix}</span>
+                    <span className="text-sm font-normal text-[#7D8699]">{kpi.suffix}</span>
                   )}
                 </div>
 
-                <p className="mt-1 text-[11px] font-mono text-rose-100/50 truncate">{kpi.sub}</p>
+                <p className="mt-1 text-[11px] font-mono text-[#7D8699] truncate">{kpi.sub}</p>
 
                 {/* Razor-thin 2px bottom hairline */}
-                <div className="mt-3 h-[2px] w-full bg-white/[0.05] overflow-hidden">
+                <div className="mt-3 h-[2px] w-full bg-white/[0.06] overflow-hidden">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${kpi.barPct}%` }}
                     transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-                    className={`h-full bg-gradient-to-r ${kpi.barClass}`}
+                    className={`h-full ${kpi.barClass}`}
                   />
                 </div>
               </div>
@@ -273,48 +273,48 @@ export default function CommandCenter({
       </section>
 
       {/* B. Borderless Priority Signals / Hot Targets Strip */}
-      <section className="relative pl-5 border-b border-white/[0.07] pb-8">
-        {/* Glowing rose-orchid left vertical beam */}
+      <section className="relative pl-5 border-b border-white/[0.08] pb-8">
+        {/* Calm Indigo Left Vertical Beam */}
         <span
           aria-hidden="true"
-          className="absolute left-0 top-1 bottom-8 w-[2px] rounded-full bg-gradient-to-b from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_16px_rgba(251,113,133,0.5)]"
+          className="absolute left-0 top-1 bottom-8 w-[2px] rounded-full bg-[#7C8CF8]"
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: High-CVSS Findings (>= 7.0) */}
           <div className="lg:col-span-5 space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-rose-300 font-semibold">
+              <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#E06C75] font-semibold">
                 Priority Findings (CVSS ≥ 7.0)
               </span>
               <button
                 type="button"
                 onClick={() => onNavigateTab?.("findings")}
-                className="inline-flex items-center gap-1 text-xs font-mono text-rose-200/70 hover:text-white border-b border-white/15 hover:border-rose-300 pb-0.5 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] border-b border-white/[0.14] hover:border-[#7C8CF8] pb-0.5 transition-colors cursor-pointer"
               >
                 <span>Triage</span>
-                <ArrowRight className="w-3 h-3 text-rose-300" />
+                <ArrowRight className="w-3 h-3 text-[#7C8CF8]" />
               </button>
             </div>
 
             {hotFindings.length === 0 ? (
-              <p className="text-xs font-mono text-rose-200/45 py-1.5">
+              <p className="text-xs font-mono text-[#7D8699] py-1.5">
                 No critical CVSS ≥ 7.0 alerts queued
               </p>
             ) : (
-              <div className="divide-y divide-white/[0.06]">
+              <div className="divide-y divide-white/[0.08]">
                 {hotFindings.map((f) => (
                   <button
                     key={f.id || f._id || f.title}
                     type="button"
                     onClick={() => onNavigateTab?.("findings")}
-                    className="w-full py-2.5 flex items-center justify-between gap-3 hover:bg-white/[0.02] text-left transition-colors cursor-pointer"
+                    className="w-full py-2.5 flex items-center justify-between gap-3 hover:bg-white/[0.03] text-left transition-colors cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs sm:text-sm font-medium text-rose-50 truncate">
+                      <p className="text-xs sm:text-sm font-medium text-[#ECEEF2] truncate">
                         {f.title}
                       </p>
-                      <p className="text-[11px] font-mono text-sky-300/85 truncate mt-0.5">
+                      <p className="text-[11px] font-mono text-[#67B3E8] truncate mt-0.5">
                         {f.asset_domain}
                       </p>
                     </div>
@@ -328,21 +328,21 @@ export default function CommandCenter({
           {/* Right: Elevated Target Domains */}
           <div className="lg:col-span-7 space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-sky-300 font-semibold">
+              <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#67B3E8] font-semibold">
                 Elevated Target Domains
               </span>
               <button
                 type="button"
                 onClick={() => onNavigateTab?.("assets")}
-                className="inline-flex items-center gap-1 text-xs font-mono text-rose-200/70 hover:text-white border-b border-white/15 hover:border-sky-300 pb-0.5 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] border-b border-white/[0.14] hover:border-[#67B3E8] pb-0.5 transition-colors cursor-pointer"
               >
                 <span>Assets</span>
-                <ArrowRight className="w-3 h-3 text-sky-300" />
+                <ArrowRight className="w-3 h-3 text-[#67B3E8]" />
               </button>
             </div>
 
             {hotDomains.length === 0 ? (
-              <p className="text-xs font-mono text-rose-200/45 py-1.5">
+              <p className="text-xs font-mono text-[#7D8699] py-1.5">
                 No elevated `dev`, `stage`, `hml`, `admin`, or `api` subdomains matched yet
               </p>
             ) : (
@@ -352,12 +352,12 @@ export default function CommandCenter({
                     key={a.id || a._id || a.domain}
                     type="button"
                     onClick={() => onNavigateTab?.("assets", a.domain)}
-                    className="max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-sky-400/10 border border-white/[0.1] hover:border-sky-400/40 text-xs font-mono text-rose-100 transition-all cursor-pointer"
+                    className="max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#161922] hover:bg-[#1C202B] border border-white/[0.08] hover:border-[#67B3E8]/35 text-xs font-mono text-[#ECEEF2] transition-all cursor-pointer"
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_8px_#FB7185] shrink-0" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#E2B35A] shrink-0" />
                     <span className="truncate">{a.domain}</span>
                     {a.http_status && (
-                      <span className="text-[10px] text-sky-300 tabular-nums shrink-0">
+                      <span className="text-[10px] text-[#67B3E8] tabular-nums shrink-0">
                         {a.http_status}
                       </span>
                     )}
@@ -372,10 +372,10 @@ export default function CommandCenter({
       {/* C. Unified 4-Squad Control Runway (Zero Nested Boxes) */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-mono uppercase tracking-[0.2em] text-rose-200/80 font-semibold">
+          <h2 className="text-xs font-mono uppercase tracking-[0.2em] text-[#B4BCCB] font-semibold">
             Swarm Squad Control Runway
           </h2>
-          <span className="text-[11px] font-mono text-rose-200/55 tabular-nums">
+          <span className="text-[11px] font-mono text-[#7D8699] tabular-nums">
             {activeAgents}/{totalAgents} active · tap name to inspect neuron
           </span>
         </div>
@@ -398,12 +398,12 @@ export default function CommandCenter({
                 type="button"
                 onClick={() => setSelectedSquad(sq.key)}
                 className={`relative shrink-0 inline-flex items-center gap-2 px-4 py-3 text-xs font-mono transition-colors cursor-pointer ${
-                  active ? "text-rose-50 font-semibold" : "text-rose-200/50 hover:text-rose-100"
+                  active ? "text-[#ECEEF2] font-semibold" : "text-[#7D8699] hover:text-[#B4BCCB]"
                 }`}
               >
                 <span className="relative flex h-2 w-2 shrink-0">
                   {isExecuting && (
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-80" />
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7C8CF8] opacity-75" />
                   )}
                   <span
                     className={`relative inline-flex rounded-full h-2 w-2 ${
@@ -412,7 +412,7 @@ export default function CommandCenter({
                   />
                 </span>
                 <span>{sq.label}</span>
-                <span className="text-[10px] text-rose-200/45 tabular-nums">
+                <span className="text-[10px] text-[#7D8699] tabular-nums">
                   {activeCount}/{sqList.length || 4}
                 </span>
 
@@ -420,7 +420,7 @@ export default function CommandCenter({
                   <motion.span
                     layoutId="commandCenterSquadTab"
                     transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_12px_rgba(251,113,133,0.7)]"
+                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#7C8CF8]"
                   />
                 )}
               </button>
@@ -432,8 +432,8 @@ export default function CommandCenter({
             onClick={() => setSelectedSquad("all")}
             className={`relative shrink-0 inline-flex items-center gap-2 px-4 py-3 text-xs font-mono transition-colors cursor-pointer ${
               selectedSquad === "all"
-                ? "text-rose-50 font-semibold"
-                : "text-rose-200/50 hover:text-rose-100"
+                ? "text-[#ECEEF2] font-semibold"
+                : "text-[#7D8699] hover:text-[#B4BCCB]"
             }`}
           >
             <span>All 16</span>
@@ -441,7 +441,7 @@ export default function CommandCenter({
               <motion.span
                 layoutId="commandCenterSquadTab"
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_12px_rgba(251,113,133,0.7)]"
+                className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#7C8CF8]"
               />
             )}
           </button>
@@ -452,10 +452,10 @@ export default function CommandCenter({
           <StaggerList
             key={selectedSquad}
             exit={{ opacity: 0, y: -4, transition: { duration: 0.16 } }}
-            className="border-t border-white/[0.07]"
+            className="border-t border-white/[0.08]"
           >
             {displayedAgents.length === 0 ? (
-              <p className="py-8 text-xs font-mono text-rose-200/45 border-b border-white/[0.07]">
+              <p className="py-8 text-xs font-mono text-[#7D8699] border-b border-white/[0.08]">
                 No agent telemetry available for this squad yet.
               </p>
             ) : (
@@ -491,16 +491,16 @@ export default function CommandCenter({
                       <div className="flex items-start md:items-center gap-3 md:w-[30%] min-w-0">
                         <span className="relative flex h-2.5 w-2.5 mt-1.5 md:mt-0 shrink-0">
                           {isRunning && (
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-85" />
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#7C8CF8] opacity-80" />
                           )}
                           <span
                             className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
                               isRunning
-                                ? "bg-rose-400 shadow-[0_0_10px_#FB7185]"
+                                ? "bg-[#7C8CF8]"
                                 : isError
-                                ? "bg-rose-500 shadow-[0_0_10px_#F43F5E]"
+                                ? "bg-[#E06C75]"
                                 : isSuccess
-                                ? "bg-emerald-400"
+                                ? "bg-[#4DC496]"
                                 : "bg-slate-600"
                             }`}
                           />
@@ -512,7 +512,7 @@ export default function CommandCenter({
                           className="min-w-0 text-left group cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
-                            <span className="font-display text-sm font-semibold text-rose-50 group-hover:text-rose-300 transition-colors truncate">
+                            <span className="font-display text-sm font-semibold text-[#ECEEF2] group-hover:text-[#7C8CF8] transition-colors truncate">
                               {formatAgentTitle(agent.name)}
                             </span>
                             {selectedSquad === "all" && (
@@ -523,7 +523,7 @@ export default function CommandCenter({
                               </span>
                             )}
                           </div>
-                          <span className="block text-[11px] font-mono text-rose-200/45 truncate">
+                          <span className="block text-[11px] font-mono text-[#7D8699] truncate">
                             {agent.name}
                           </span>
                         </button>
@@ -535,7 +535,7 @@ export default function CommandCenter({
                           <button
                             type="button"
                             onClick={() => toggleErrorExpand(agent.name)}
-                            className="text-left text-xs text-rose-300 hover:text-rose-200 transition-colors cursor-pointer break-words"
+                            className="text-left text-xs text-[#E06C75] hover:opacity-90 transition-opacity cursor-pointer break-words"
                           >
                             <span className="font-mono uppercase text-[10px] mr-1.5 underline">
                               {errExpanded ? "Hide Error:" : "Error (tap):"}
@@ -545,7 +545,7 @@ export default function CommandCenter({
                             </span>
                           </button>
                         ) : (
-                          <p className="text-xs text-rose-100/65 leading-relaxed break-words">
+                          <p className="text-xs text-[#B4BCCB] leading-relaxed break-words">
                             {summaryText}
                           </p>
                         )}
@@ -553,7 +553,7 @@ export default function CommandCenter({
 
                       {/* Right: Duration + Spring Toggle */}
                       <div className="flex items-center justify-between md:justify-end gap-4 pl-5 md:pl-0 shrink-0">
-                        <span className="text-xs font-mono text-rose-200/60 tabular-nums">
+                        <span className="text-xs font-mono text-[#7D8699] tabular-nums">
                           {isRunning
                             ? "RUNNING..."
                             : formatDurationMs(
@@ -573,8 +573,8 @@ export default function CommandCenter({
                           <span
                             className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors duration-200 ${
                               isEnabled
-                                ? "bg-rose-500/30 border-rose-400/60 shadow-[0_0_12px_rgba(244,63,94,0.28)]"
-                                : "bg-white/[0.04] border-white/15"
+                                ? "bg-[#5B6AD0]/30 border-[#7C8CF8]/45"
+                                : "bg-white/[0.04] border-white/[0.12]"
                             } ${isBusy ? "opacity-50" : ""}`}
                           >
                             <motion.span
@@ -582,8 +582,8 @@ export default function CommandCenter({
                               transition={{ type: "spring", stiffness: 500, damping: 32 }}
                               className={`inline-block h-4 w-4 rounded-full ${
                                 isEnabled
-                                  ? "ml-[22px] bg-rose-300 shadow-[0_0_8px_rgba(251,113,133,0.9)]"
-                                  : "ml-[3px] bg-slate-500"
+                                  ? "ml-[22px] bg-[#7C8CF8]"
+                                  : "ml-[3px] bg-[#7D8699]"
                               }`}
                             />
                           </span>
@@ -602,11 +602,11 @@ export default function CommandCenter({
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-purple-300 shrink-0" />
-            <h2 className="text-xs font-mono uppercase tracking-[0.18em] text-rose-200/80 font-semibold">
+            <Terminal className="w-4 h-4 text-[#7C8CF8] shrink-0" />
+            <h2 className="text-xs font-mono uppercase tracking-[0.18em] text-[#B4BCCB] font-semibold">
               Live Execution Stream
             </h2>
-            <span className="text-[11px] font-mono text-rose-200/45 tabular-nums">
+            <span className="text-[11px] font-mono text-[#7D8699] tabular-nums">
               ({filteredLogs.length})
             </span>
           </div>
@@ -621,8 +621,8 @@ export default function CommandCenter({
                   onClick={() => setLogFilter(flt.id)}
                   className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono transition-colors cursor-pointer ${
                     active
-                      ? "bg-white/[0.1] text-rose-50 font-semibold"
-                      : "text-rose-200/50 hover:text-rose-100"
+                      ? "bg-[#5B6AD0]/22 text-[#ECEEF2] border border-[#7C8CF8]/35 font-semibold"
+                      : "text-[#7D8699] hover:text-[#B4BCCB] border border-transparent"
                   }`}
                 >
                   {flt.label}
@@ -639,7 +639,7 @@ export default function CommandCenter({
             description="Run a Swarm Tick or switch filters to inspect agent execution records."
           />
         ) : (
-          <StaggerList className="border-t border-white/[0.07]">
+          <StaggerList className="border-t border-white/[0.08]">
             {filteredLogs.map((log, idx) => {
               const logKey = log._id || `${log.agent_name || log.agent}-${log.created_at}-${idx}`;
               const isExpanded = Boolean(expandedLogIds[logKey]);
@@ -659,30 +659,30 @@ export default function CommandCenter({
                     <div className="flex items-start md:items-center gap-2.5 min-w-0 flex-1">
                       <ChevronDown
                         className={`w-3.5 h-3.5 shrink-0 mt-0.5 md:mt-0 transition-transform duration-200 ${
-                          isExpanded ? "rotate-180 text-rose-300" : "text-rose-200/45"
+                          isExpanded ? "rotate-180 text-[#7C8CF8]" : "text-[#7D8699]"
                         }`}
                       />
 
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 md:mt-0 ${
                           logStatus === "error"
-                            ? "bg-rose-400"
+                            ? "bg-[#E06C75]"
                             : logStatus === "skipped"
-                            ? "bg-amber-300"
-                            : "bg-emerald-400"
+                            ? "bg-[#E2B35A]"
+                            : "bg-[#4DC496]"
                         }`}
                       />
 
-                      <span className="font-mono font-semibold text-rose-50 shrink-0">
+                      <span className="font-mono font-semibold text-[#ECEEF2] shrink-0">
                         {log.agent_name || log.agent}
                       </span>
 
-                      <span className="text-rose-100/65 break-words md:truncate flex-1">
+                      <span className="text-[#B4BCCB] break-words md:truncate flex-1">
                         {log.summary}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 text-[11px] font-mono text-rose-200/50 pl-6 md:pl-0 shrink-0 tabular-nums">
+                    <div className="flex items-center gap-3 text-[11px] font-mono text-[#7D8699] pl-6 md:pl-0 shrink-0 tabular-nums">
                       <span>{formatDurationMs(log.duration_ms)}</span>
                       <span>{formatTimestamp(log.created_at)}</span>
                     </div>
@@ -690,8 +690,8 @@ export default function CommandCenter({
 
                   <SmoothAccordion open={isExpanded}>
                     <div className="px-4 pb-3.5 pl-8">
-                      <div className="flex items-center justify-between py-1.5 border-b border-white/[0.06] mb-2">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-rose-200/50">
+                      <div className="flex items-center justify-between py-1.5 border-b border-white/[0.08] mb-2">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#7D8699]">
                           Raw Details JSON
                         </span>
                         <CopyButton
@@ -700,7 +700,7 @@ export default function CommandCenter({
                           label="Copy JSON"
                         />
                       </div>
-                      <pre className="text-[11px] font-mono text-rose-200/85 overflow-x-auto max-w-full leading-relaxed">
+                      <pre className="p-3.5 rounded-r-xl border-l-2 border-[#7C8CF8]/40 bg-[#161922] text-[11px] font-mono text-[#D8DEE9] overflow-x-auto max-w-full leading-relaxed">
                         {JSON.stringify(log.details ?? log, null, 2)}
                       </pre>
                     </div>

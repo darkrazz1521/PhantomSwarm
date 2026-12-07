@@ -1,10 +1,10 @@
 import React, { useEffect, useRef } from "react";
 
 const PALETTE = [
-  [251, 113, 133], // Rose Quartz #FB7185
-  [253, 164, 175], // Sakura Pearl #FDA4AF
-  [192, 132, 252], // Orchid Mist #C084FC
-  [56, 189, 248], // Morpho Butterfly Blue #38BDF8
+  [216, 222, 233], // Soft Pearl #D8DEE9
+  [122, 162, 247], // Mist Blue #7AA2F7
+  [169, 154, 247], // Soft Lavender #A99AF7
+  [98, 198, 165], // Muted Sage #62C6A5
 ];
 
 function buildManifold(count = 390) {
@@ -233,10 +233,10 @@ export default function ChrysalisCanvas({ className = "" }) {
       const sinZ = Math.sin(rotZ);
 
       const bloomGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, scale * 1.15);
-      bloomGrad.addColorStop(0, `rgba(244, 63, 94, ${(0.14 * globalOpacityScale).toFixed(3)})`);
-      bloomGrad.addColorStop(0.42, `rgba(192, 132, 252, ${(0.08 * globalOpacityScale).toFixed(3)})`);
-      bloomGrad.addColorStop(0.76, `rgba(56, 189, 248, ${(0.035 * globalOpacityScale).toFixed(3)})`);
-      bloomGrad.addColorStop(1, "rgba(7, 4, 12, 0)");
+      bloomGrad.addColorStop(0, `rgba(122, 162, 247, ${(0.085 * globalOpacityScale).toFixed(3)})`);
+      bloomGrad.addColorStop(0.44, `rgba(169, 154, 247, ${(0.045 * globalOpacityScale).toFixed(3)})`);
+      bloomGrad.addColorStop(0.76, `rgba(98, 198, 165, ${(0.025 * globalOpacityScale).toFixed(3)})`);
+      bloomGrad.addColorStop(1, "rgba(15, 17, 23, 0)");
       ctx.fillStyle = bloomGrad;
       ctx.beginPath();
       ctx.arc(cx, cy, scale * 1.15, 0, Math.PI * 2);
@@ -305,7 +305,7 @@ export default function ChrysalisCanvas({ className = "" }) {
           ctx.lineTo(b.sx, b.sy);
         }
       }
-      ctx.strokeStyle = `rgba(251, 113, 133, ${(0.12 * globalOpacityScale).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(122, 162, 247, ${(0.1 * globalOpacityScale).toFixed(3)})`;
       ctx.stroke();
 
       if (!prefersReduced && edges.length > 0) {
@@ -322,10 +322,10 @@ export default function ChrysalisCanvas({ className = "" }) {
           const px = a.sx + (b.sx - a.sx) * ph.progress;
           const py = a.sy + (b.sy - a.sy) * ph.progress;
 
-          const glowAlpha = Math.sin(ph.progress * Math.PI) * 0.9 * globalOpacityScale;
-          ctx.fillStyle = `rgba(253, 242, 248, ${glowAlpha.toFixed(3)})`;
+          const glowAlpha = Math.sin(ph.progress * Math.PI) * 0.72 * globalOpacityScale;
+          ctx.fillStyle = `rgba(216, 222, 233, ${glowAlpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+          ctx.arc(px, py, 1.7, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -340,16 +340,16 @@ export default function ChrysalisCanvas({ className = "" }) {
         const depthMix = pr.zNorm;
         const r = Math.round(p.color[0] * (0.72 + 0.28 * depthMix));
         const g = Math.round(p.color[1] * (0.75 + 0.25 * depthMix));
-        const b = Math.round(Math.min(255, p.color[2] + (1 - depthMix) * 28));
+        const b = Math.round(Math.min(255, p.color[2] + (1 - depthMix) * 20));
 
         const alpha =
-          (p.isManifold ? 0.38 + 0.56 * pr.zNorm : 0.18 + 0.28 * pr.zNorm) *
+          (p.isManifold ? 0.36 + 0.52 * pr.zNorm : 0.16 + 0.26 * pr.zNorm) *
           pulse *
           globalOpacityScale;
         const radius = p.size * pr.depth;
 
         if (radius > 1.35) {
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.22).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.14).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(pr.sx, pr.sy, radius * 2.5, 0, Math.PI * 2);
           ctx.fill();

@@ -20,9 +20,9 @@ function CvssThreatGauge({ score }) {
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (numeric / 10) * circumference;
 
-  let strokeColor = "#38BDF8";
-  if (numeric >= 7.0) strokeColor = "#FB7185";
-  else if (numeric >= 4.0) strokeColor = "#C084FC";
+  let strokeColor = "#67B3E8";
+  if (numeric >= 7.0) strokeColor = "#E06C75";
+  else if (numeric >= 4.0) strokeColor = "#E2B35A";
 
   return (
     <div className="inline-flex items-center gap-2 pr-1">
@@ -33,7 +33,7 @@ function CvssThreatGauge({ score }) {
             cy="20"
             r={radius}
             fill="none"
-            stroke="rgba(251, 113, 133, 0.14)"
+            stroke="rgba(255, 255, 255, 0.08)"
             strokeWidth="3"
           />
           <motion.circle
@@ -50,7 +50,7 @@ function CvssThreatGauge({ score }) {
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           />
         </svg>
-        <span className="absolute text-[10px] font-mono font-bold text-rose-50 tabular-nums">
+        <span className="absolute text-[10px] font-mono font-bold text-[#ECEEF2] tabular-nums">
           {numeric.toFixed(1)}
         </span>
       </div>
@@ -119,14 +119,14 @@ export default function ReportStudio({
                   transition={{ duration: 0.18 }}
                 >
                   <div className="pb-2.5 border-b border-white/[0.08] flex items-center justify-between">
-                    <span className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200/75 font-semibold tabular-nums">
+                    <span className="text-xs font-mono uppercase tracking-[0.16em] text-[#B4BCCB] font-semibold tabular-nums">
                       Drafted Reports ({items.length})
                     </span>
-                    <span className="text-[11px] font-mono text-rose-200/45">
+                    <span className="text-[11px] font-mono text-[#7D8699]">
                       Tap to open
                     </span>
                   </div>
-                  <div className="divide-y divide-white/[0.07] border-b border-white/[0.07]">
+                  <div className="divide-y divide-white/[0.08] border-b border-white/[0.08]">
                     {items.map((rep) => {
                       const key = rep.id || rep.finding_id;
                       return (
@@ -134,18 +134,18 @@ export default function ReportStudio({
                           key={`mob-${key}`}
                           type="button"
                           onClick={() => openReportMobile(key)}
-                          className="w-full text-left py-4 px-1 active:bg-white/[0.03] transition-colors cursor-pointer space-y-2"
+                          className="w-full text-left py-4 px-1 active:bg-[#1C202B] transition-colors cursor-pointer space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <SeverityBadge severity={rep.severity} cvssScore={rep.cvss_score} />
                             <StatusBadge value={rep.status} />
                           </div>
-                          <div className="font-display text-sm font-semibold text-rose-50 line-clamp-2">
+                          <div className="font-display text-sm font-semibold text-[#ECEEF2] line-clamp-2">
                             {rep.title}
                           </div>
                           <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                            <span className="text-sky-300/90 truncate">{rep.asset_domain}</span>
-                            <span className="text-rose-200/45 shrink-0 tabular-nums">
+                            <span className="text-[#67B3E8] truncate">{rep.asset_domain}</span>
+                            <span className="text-[#7D8699] shrink-0 tabular-nums">
                               {formatTimestamp(rep.created_at)}
                             </span>
                           </div>
@@ -165,14 +165,14 @@ export default function ReportStudio({
                     className="overflow-x-clip"
                   >
                     {/* Sticky Borderless Reader Header */}
-                    <div className="sticky top-14 z-10 -mx-3.5 px-3.5 py-3 border-b border-white/[0.08] bg-[#07040C]/92 backdrop-blur-2xl space-y-3">
+                    <div className="sticky top-14 z-10 -mx-3.5 px-3.5 py-3 border-b border-white/[0.08] bg-[#0F1117]/95 backdrop-blur-2xl space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => setMobileReaderOpen(false)}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-mono text-rose-100 hover:text-white cursor-pointer"
+                          className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-mono text-[#B4BCCB] hover:text-[#ECEEF2] cursor-pointer"
                         >
-                          <ArrowLeft className="w-3.5 h-3.5 text-rose-300" />
+                          <ArrowLeft className="w-3.5 h-3.5 text-[#7C8CF8]" />
                           <span>Back</span>
                         </button>
 
@@ -194,7 +194,7 @@ export default function ReportStudio({
                                 e.target.value,
                               )
                             }
-                            className="min-h-[34px] px-2 py-1 border-b border-white/[0.2] bg-[#07040C] text-[11px] font-mono uppercase text-rose-100 focus:outline-none focus:border-rose-400 cursor-pointer"
+                            className="min-h-[34px] px-2 py-1 border-b border-white/[0.18] bg-[#161922] text-[11px] font-mono uppercase text-[#ECEEF2] focus:outline-none focus:border-[#7C8CF8] cursor-pointer"
                           >
                             {REPORT_STATUSES.map((st) => (
                               <option key={st} value={st}>
@@ -213,7 +213,7 @@ export default function ReportStudio({
                               severity={selectedReport.severity}
                               cvssScore={selectedReport.cvss_score}
                             />
-                            <p className="text-[11px] font-mono text-sky-300 truncate mt-1">
+                            <p className="text-[11px] font-mono text-[#67B3E8] truncate mt-1">
                               {selectedReport.asset_domain}
                             </p>
                           </div>
@@ -225,8 +225,8 @@ export default function ReportStudio({
                             onClick={() => setViewMode("preview")}
                             className={`px-2.5 py-1.5 text-xs font-mono cursor-pointer border-b-2 transition-colors ${
                               viewMode === "preview"
-                                ? "border-rose-400 text-rose-50 font-semibold"
-                                : "border-transparent text-rose-200/50"
+                                ? "border-[#7C8CF8] text-[#ECEEF2] font-semibold"
+                                : "border-transparent text-[#7D8699]"
                             }`}
                           >
                             Preview
@@ -236,8 +236,8 @@ export default function ReportStudio({
                             onClick={() => setViewMode("raw")}
                             className={`px-2.5 py-1.5 text-xs font-mono cursor-pointer border-b-2 transition-colors ${
                               viewMode === "raw"
-                                ? "border-rose-400 text-rose-50 font-semibold"
-                                : "border-transparent text-rose-200/50"
+                                ? "border-[#7C8CF8] text-[#ECEEF2] font-semibold"
+                                : "border-transparent text-[#7D8699]"
                             }`}
                           >
                             Raw
@@ -250,7 +250,7 @@ export default function ReportStudio({
                       {viewMode === "preview" ? (
                         <MarkdownPreview markdown={selectedReport.markdown_report} />
                       ) : (
-                        <pre className="p-3.5 border-l-2 border-rose-400/50 bg-[#07040C]/80 text-xs font-mono text-rose-200/95 whitespace-pre-wrap break-words overflow-x-auto max-w-full leading-relaxed">
+                        <pre className="p-3.5 border-l-2 border-[#7C8CF8]/50 bg-[#161922] text-xs font-mono text-[#D8DEE9] whitespace-pre-wrap break-words overflow-x-auto max-w-full leading-relaxed">
                           {selectedReport.markdown_report}
                         </pre>
                       )}
@@ -264,14 +264,14 @@ export default function ReportStudio({
           {/* DESKTOP (lg+): Viewport-Locked Borderless Split Workspace Divided by Single Vertical 1px Hairline */}
           <div className="hidden lg:grid lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:h-[calc(100dvh-6.5rem)] lg:overflow-hidden">
             {/* Left Report List Column (Independently Scrollable) */}
-            <div className="lg:col-span-4 h-full min-h-0 overflow-hidden flex flex-col lg:border-r border-white/[0.07]">
-              <div className="pb-3 pr-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
-                <span className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200/75 font-semibold tabular-nums">
+            <div className="lg:col-span-4 h-full min-h-0 overflow-hidden flex flex-col lg:border-r border-white/[0.08]">
+              <div className="pb-3 pr-4 border-b border-white/[0.08] flex items-center justify-between shrink-0">
+                <span className="text-xs font-mono uppercase tracking-[0.16em] text-[#B4BCCB] font-semibold tabular-nums">
                   Drafted Reports ({items.length})
                 </span>
               </div>
 
-              <div className="divide-y divide-white/[0.06] overflow-y-auto flex-1 min-h-0 pr-3 pb-4">
+              <div className="divide-y divide-white/[0.08] overflow-y-auto flex-1 min-h-0 pr-3 pb-4">
                 {items.map((rep) => {
                   const key = rep.id || rep.finding_id;
                   const active = (selectedReport?.id || selectedReport?.finding_id) === key;
@@ -281,24 +281,24 @@ export default function ReportStudio({
                       type="button"
                       onClick={() => setSelectedId(key)}
                       className={`relative w-full text-left py-4 pl-4 pr-2 transition-colors cursor-pointer ${
-                        active ? "bg-white/[0.035]" : "hover:bg-white/[0.02]"
+                        active ? "bg-[#1C202B]/70" : "hover:bg-white/[0.03]"
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="selectedReportIndicator"
                           transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                          className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-gradient-to-b from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_12px_rgba(244,63,94,0.65)]"
+                          className="absolute left-0 top-3 bottom-3 w-[2px] rounded-full bg-[#7C8CF8]"
                         />
                       )}
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <SeverityBadge severity={rep.severity} cvssScore={rep.cvss_score} />
                         <StatusBadge value={rep.status} />
                       </div>
-                      <div className="font-display text-xs sm:text-sm font-semibold text-rose-50 line-clamp-2">
+                      <div className="font-display text-xs sm:text-sm font-semibold text-[#ECEEF2] line-clamp-2">
                         {rep.title}
                       </div>
-                      <div className="text-[11px] font-mono text-sky-300/85 mt-1 truncate">
+                      <div className="text-[11px] font-mono text-[#67B3E8] mt-1 truncate">
                         {rep.asset_domain}
                       </div>
                     </button>
@@ -311,7 +311,7 @@ export default function ReportStudio({
             <div className="lg:col-span-8 h-full min-h-0 overflow-hidden flex flex-col lg:pl-7">
               {selectedReport ? (
                 <>
-                  <div className="pb-3.5 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                  <div className="pb-3.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-2 min-w-0">
                       <CvssThreatGauge score={selectedReport.cvss_score} />
                       <div className="min-w-0">
@@ -322,7 +322,7 @@ export default function ReportStudio({
                           />
                           <StatusBadge value={selectedReport.status} />
                         </div>
-                        <span className="block text-[11px] font-mono text-rose-200/50 mt-1 tabular-nums">
+                        <span className="block text-[11px] font-mono text-[#7D8699] mt-1 tabular-nums">
                           {formatTimestamp(selectedReport.created_at)}
                         </span>
                       </div>
@@ -335,8 +335,8 @@ export default function ReportStudio({
                           onClick={() => setViewMode("preview")}
                           className={`relative inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono transition-colors cursor-pointer ${
                             viewMode === "preview"
-                              ? "text-rose-50 font-semibold"
-                              : "text-rose-200/50 hover:text-rose-100"
+                              ? "text-[#ECEEF2] font-semibold"
+                              : "text-[#7D8699] hover:text-[#B4BCCB]"
                           }`}
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -345,7 +345,7 @@ export default function ReportStudio({
                             <motion.span
                               layoutId="reportViewTabUnderline"
                               transition={{ type: "spring", stiffness: 460, damping: 32 }}
-                              className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 to-purple-400 shadow-[0_0_10px_rgba(244,63,94,0.65)]"
+                              className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#7C8CF8]"
                             />
                           )}
                         </button>
@@ -355,8 +355,8 @@ export default function ReportStudio({
                           onClick={() => setViewMode("raw")}
                           className={`relative inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-mono transition-colors cursor-pointer ${
                             viewMode === "raw"
-                              ? "text-rose-50 font-semibold"
-                              : "text-rose-200/50 hover:text-rose-100"
+                              ? "text-[#ECEEF2] font-semibold"
+                              : "text-[#7D8699] hover:text-[#B4BCCB]"
                           }`}
                         >
                           <Code2 className="w-3.5 h-3.5" />
@@ -365,7 +365,7 @@ export default function ReportStudio({
                             <motion.span
                               layoutId="reportViewTabUnderline"
                               transition={{ type: "spring", stiffness: 460, damping: 32 }}
-                              className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 to-purple-400 shadow-[0_0_10px_rgba(244,63,94,0.65)]"
+                              className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#7C8CF8]"
                             />
                           )}
                         </button>
@@ -387,7 +387,7 @@ export default function ReportStudio({
                             e.target.value,
                           )
                         }
-                        className="px-2.5 py-1.5 border-b border-white/[0.2] bg-[#07040C] text-xs font-mono uppercase text-rose-100 focus:outline-none focus:border-rose-400 cursor-pointer"
+                        className="px-2.5 py-1.5 border-b border-white/[0.18] bg-[#161922] text-xs font-mono uppercase text-[#ECEEF2] focus:outline-none focus:border-[#7C8CF8] cursor-pointer"
                       >
                         {REPORT_STATUSES.map((st) => (
                           <option key={st} value={st}>
@@ -410,7 +410,7 @@ export default function ReportStudio({
                         {viewMode === "preview" ? (
                           <MarkdownPreview markdown={selectedReport.markdown_report} />
                         ) : (
-                          <pre className="p-4 border-l-2 border-rose-400/50 bg-[#07040C]/80 text-xs font-mono text-rose-200/95 whitespace-pre-wrap break-words overflow-x-auto max-w-full leading-relaxed">
+                          <pre className="p-4 border-l-2 border-[#7C8CF8]/50 bg-[#161922] text-xs font-mono text-[#D8DEE9] whitespace-pre-wrap break-words overflow-x-auto max-w-full leading-relaxed">
                             {selectedReport.markdown_report}
                           </pre>
                         )}

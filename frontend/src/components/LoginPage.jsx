@@ -41,7 +41,7 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
   };
 
   return (
-    <div className="min-h-dvh relative flex flex-col items-center justify-center p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] overflow-x-clip text-[#FDF2F8]">
+    <div className="min-h-dvh relative flex flex-col items-center justify-center p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] overflow-x-clip text-[#ECEEF2]">
       <AtmosphericBackdrop />
 
       {/* Back to Home Floating Link */}
@@ -50,27 +50,27 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#120B1C]/75 hover:bg-[#191026] border border-rose-200/15 text-xs font-medium text-rose-100/85 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#161922] hover:bg-[#1C202B] border border-white/[0.08] text-xs font-medium text-[#B4BCCB] hover:text-[#ECEEF2] transition-colors cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5 text-rose-300" />
+            <ArrowLeft className="w-3.5 h-3.5 text-[#7C8CF8]" />
             Back to Home
           </button>
         </div>
       )}
 
-      {/* Concentric Iridescent Orbital Rings behind auth card */}
+      {/* Concentric Subtle Slate-Indigo Orbital Rings behind auth card */}
       <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-0">
         <motion.svg
           viewBox="0 0 600 600"
-          className="w-[740px] h-[740px] max-w-[130vw] max-h-[130vw] opacity-35"
+          className="w-[740px] h-[740px] max-w-[130vw] max-h-[130vw] opacity-30"
           animate={{ rotate: 360 }}
           transition={{ duration: 75, repeat: Infinity, ease: "linear" }}
         >
           <defs>
             <linearGradient id="roseRadarSweep" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="rgba(244, 63, 94, 0.55)" />
-              <stop offset="50%" stopColor="rgba(192, 132, 252, 0.35)" />
-              <stop offset="100%" stopColor="rgba(56, 189, 248, 0.1)" />
+              <stop offset="0%" stopColor="rgba(124, 140, 248, 0.35)" />
+              <stop offset="50%" stopColor="rgba(167, 139, 250, 0.2)" />
+              <stop offset="100%" stopColor="rgba(103, 179, 232, 0.06)" />
             </linearGradient>
           </defs>
           <circle
@@ -78,28 +78,28 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
             cy="300"
             r="265"
             fill="none"
-            stroke="rgba(244,114,182,0.14)"
+            stroke="rgba(124, 140, 248, 0.14)"
             strokeWidth="1"
             strokeDasharray="6 10"
           />
-          <circle cx="300" cy="300" r="195" fill="none" stroke="rgba(192,132,252,0.15)" strokeWidth="1" />
+          <circle cx="300" cy="300" r="195" fill="none" stroke="rgba(103, 179, 232, 0.12)" strokeWidth="1" />
           <path
             d="M300 300 L565 300 A265 265 0 0 0 432 70 Z"
             fill="url(#roseRadarSweep)"
-            opacity="0.2"
+            opacity="0.18"
           />
         </motion.svg>
       </div>
 
-      {/* Frosted Mirror Glass Auth Card */}
+      {/* Matte Graphite Auth Card */}
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         className="w-full max-w-md relative z-10"
       >
-        <MirrorGlassCard disableTilt className="p-7 sm:p-8 shadow-[0_24px_80px_rgba(7,4,12,0.85)]">
-          {/* Glowing PhantomSwarm Butterfly Emblem */}
+        <MirrorGlassCard disableTilt className="p-7 sm:p-8 shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
+          {/* Calm PhantomSwarm Butterfly Emblem */}
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -108,18 +108,18 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
           >
             <div className="relative w-16 h-16 mb-3 flex items-center justify-center">
               <motion.span
-                animate={{ scale: [1, 1.15, 1], opacity: [0.35, 0.65, 0.35] }}
+                animate={{ scale: [1, 1.12, 1], opacity: [0.25, 0.5, 0.25] }}
                 transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
-                className="absolute inset-0 rounded-2xl border border-rose-400/45 bg-rose-500/10"
+                className="absolute inset-0 rounded-2xl border border-[#7C8CF8]/35 bg-[#7C8CF8]/10"
               />
-              <div className="w-13 h-13 rounded-2xl bg-[#07040C]/85 border border-rose-200/20 flex items-center justify-center shadow-[0_0_26px_rgba(244,63,94,0.28)]">
+              <div className="w-13 h-13 rounded-2xl bg-[#0F1117] border border-white/[0.1] flex items-center justify-center">
                 <ButterflyEmblem className="w-8 h-8" />
               </div>
             </div>
-            <h1 className="font-display text-xl font-bold tracking-tight bg-gradient-to-r from-rose-200 via-purple-200 to-sky-200 bg-clip-text text-transparent">
+            <h1 className="font-display text-xl font-bold tracking-tight bg-gradient-to-r from-[#ECEEF2] via-[#D8DEE9] to-[#9DB4F8] bg-clip-text text-transparent">
               PhantomSwarm
             </h1>
-            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-rose-200/60 mt-1">
+            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#7D8699] mt-1">
               Chrysalis Operator Access
             </p>
           </motion.div>
@@ -132,12 +132,12 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
             >
               <label
                 htmlFor="login-username"
-                className="block text-[11px] font-mono uppercase tracking-wider text-rose-200/70 mb-1.5"
+                className="block text-[11px] font-mono uppercase tracking-wider text-[#B4BCCB] mb-1.5"
               >
                 Username
               </label>
               <div className="relative group">
-                <User className="w-4 h-4 text-rose-200/50 group-focus-within:text-rose-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <User className="w-4 h-4 text-[#7D8699] group-focus-within:text-[#7C8CF8] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="login-username"
                   type="text"
@@ -149,7 +149,7 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
                   }}
                   placeholder="admin"
                   disabled={submitting}
-                  className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-base sm:text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
+                  className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#0F1117] border border-white/[0.1] text-base sm:text-sm font-mono text-[#ECEEF2] placeholder:text-[#7D8699]/60 focus:outline-none focus:border-[#7C8CF8] transition-all disabled:opacity-60"
                 />
               </div>
             </motion.div>
@@ -161,12 +161,12 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
             >
               <label
                 htmlFor="login-password"
-                className="block text-[11px] font-mono uppercase tracking-wider text-rose-200/70 mb-1.5"
+                className="block text-[11px] font-mono uppercase tracking-wider text-[#B4BCCB] mb-1.5"
               >
                 Password
               </label>
               <div className="relative group">
-                <Lock className="w-4 h-4 text-rose-200/50 group-focus-within:text-rose-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-[#7D8699] group-focus-within:text-[#7C8CF8] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="login-password"
                   type={showPassword ? "text" : "password"}
@@ -178,13 +178,13 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
                   }}
                   placeholder="••••••••••••"
                   disabled={submitting}
-                  className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-base sm:text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
+                  className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#0F1117] border border-white/[0.1] text-base sm:text-sm font-mono text-[#ECEEF2] placeholder:text-[#7D8699]/60 focus:outline-none focus:border-[#7C8CF8] transition-all disabled:opacity-60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-rose-200/55 hover:text-rose-100 transition-colors cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#7D8699] hover:text-[#ECEEF2] transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -195,9 +195,9 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
               <motion.div
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border border-rose-400/45 bg-rose-500/14 text-xs text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.18)]"
+                className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border border-[#E06C75]/35 bg-[#E06C75]/12 text-xs text-[#E06C75]"
               >
-                <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-[#E06C75] shrink-0 mt-0.5" />
                 <span>{error}</span>
               </motion.div>
             )}
@@ -208,14 +208,14 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
               transition={{ delay: 0.25, duration: 0.24 }}
               type="submit"
               disabled={submitting}
-              className="group relative overflow-hidden w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-purple-500 hover:brightness-110 disabled:opacity-80 text-white text-sm font-semibold shadow-[0_0_30px_rgba(244,63,94,0.34)] transition-all cursor-pointer disabled:cursor-not-allowed mt-2"
+              className="group relative overflow-hidden w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#ECEEF2] hover:bg-[#FFFFFF] disabled:opacity-75 text-[#0F1117] text-sm font-semibold transition-all cursor-pointer disabled:cursor-not-allowed mt-2"
             >
               {submitting && (
                 <motion.div
                   initial={{ x: "-100%" }}
                   animate={{ x: "100%" }}
                   transition={{ duration: 1.05, repeat: Infinity, ease: "linear" }}
-                  className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none"
+                  className="absolute inset-0 bg-gradient-to-r from-transparent via-[#0F1117]/10 to-transparent pointer-events-none"
                 />
               )}
               <ShieldCheck className={`w-4 h-4 ${submitting ? "animate-pulse" : ""}`} />
@@ -227,7 +227,7 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
             </motion.button>
           </form>
 
-          <p className="mt-6 pt-4 border-t border-rose-200/10 text-center text-[11px] font-mono text-rose-200/50">
+          <p className="mt-6 pt-4 border-t border-white/[0.08] text-center text-[11px] font-mono text-[#7D8699]">
             Session protected via HMAC-SHA256 Bearer token
           </p>
         </MirrorGlassCard>
