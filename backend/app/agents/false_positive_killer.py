@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 
 from app.agents.base import BaseAgent, build_groq_chat_payload, strip_think_blocks
+from app.agents.finding_utils import fetch_prioritized_findings
 from app.config import Settings
 
 _VALID_PRIORITIES = frozenset({"low", "medium", "high"})
@@ -28,7 +29,11 @@ def deterministic_triage(finding: dict[str, Any]) -> tuple[bool, str, str]:
     http_status = evidence.get("http_status")
 
     if finding_type == "cve_match":
-        if evidence.get("requires_manual_version_validation"):
+        if (
+            evidence.get("requires_manual_version_validation")
+            or evidence.get("needs_version_check")
+            or finding.get("needs_version_check")
+        ):
             return (
                 True,
                 "medium",
@@ -232,13 +237,7 @@ class FalsePositiveKillerAgent(BaseAgent):
         ctx = context if context is not None else {}
         limit = max(1, self.settings.MAX_FINDINGS_PER_TICK)
 
-        cursor = (
-            self.db["findings"]
-            .find({"status": "raw"})
-            .sort([("created_at", 1)])
-            .limit(limit)
-        )
-        raw_findings = await cursor.to_list(length=limit)
+        raw_findings = await fetch_prioritized_findings(self.db, {"status": "raw"}, limit)
 
         if not raw_findings:
             return {

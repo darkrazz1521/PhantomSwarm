@@ -14,12 +14,41 @@ _VERSION_TERM_RE = re.compile(r"^\s*(<=|>=|<|>|=)?\s*v?([0-9]+(?:\.[0-9]+){0,3})
 # Canonical fingerprint name -> equivalent advisory package/keyword aliases.
 _TECH_ALIASES: dict[str, frozenset[str]] = {
     "nginx": frozenset({"nginx"}),
+    "openresty": frozenset({"openresty"}),
     "apache": frozenset({"apache", "httpd", "apache2", "apache-http-server"}),
+    "microsoft iis": frozenset({"iis", "microsoft-iis", "asp.net", "microsoft.aspnetcore"}),
+    "litespeed": frozenset({"litespeed", "openlitespeed"}),
+    "caddy": frozenset({"caddy", "github.com/caddyserver/caddy"}),
     "next.js": frozenset({"next", "nextjs", "next.js"}),
+    "nuxt.js": frozenset({"nuxt", "nuxtjs", "nuxt.js"}),
+    "gatsby": frozenset({"gatsby"}),
+    "sveltekit": frozenset({"sveltekit", "@sveltejs/kit"}),
+    "angular": frozenset({"angular", "@angular/core", "@angular/common"}),
     "react": frozenset({"react", "react-dom"}),
+    "vue.js": frozenset({"vue", "vuejs", "vue.js"}),
     "wordpress": frozenset({"wordpress"}),
+    "drupal": frozenset({"drupal", "drupal/core"}),
+    "jquery": frozenset({"jquery"}),
+    "bootstrap": frozenset({"bootstrap"}),
     "express": frozenset({"express", "expressjs"}),
+    "php": frozenset({"php"}),
+    "ruby on rails": frozenset({"rails", "ruby-on-rails", "actionpack"}),
+    "django": frozenset({"django"}),
 }
+_EDGE_TECH_LOWER = frozenset(
+    {
+        "cloudflare",
+        "aws cloudfront",
+        "aws s3",
+        "fastly",
+        "akamai",
+        "vercel",
+        "netlify",
+        "envoy",
+        "varnish",
+    }
+)
+_HIGH_SIGNAL_UNCONFIRMED_SEVS = frozenset({"critical", "high"})
 
 
 def _eligible_technologies(asset: dict[str, Any]) -> list[dict[str, Any]]:
@@ -27,17 +56,24 @@ def _eligible_technologies(asset: dict[str, Any]) -> list[dict[str, Any]]:
     structured = asset.get("tech_fingerprints") or []
     if structured:
         return [
-            item for item in structured
+            item
+            for item in structured
             if isinstance(item, dict)
             and item.get("name")
             and item.get("category") == "application"
-            and item.get("confidence") == "high"
+            and (
+                item.get("confidence") == "high"
+                or (
+                    item.get("confidence") == "medium"
+                    and bool(str(item.get("version") or "").strip())
+                )
+            )
         ]
-    # Historical documents predate evidence-bearing fingerprints.
+    # Historical documents predate evidence-bearing fingerprints; skip edge stacks.
     return [
-        {"name": str(name), "version": None, "evidence": ["legacy tech_stack"]}
+        {"name": str(name), "version": None, "evidence": ["legacy tech_stack"], "is_legacy": True}
         for name in asset.get("tech_stack") or []
-        if str(name).strip()
+        if str(name).strip() and str(name).strip().lower() not in _EDGE_TECH_LOWER
     ]
 
 
@@ -159,6 +195,21 @@ class TechCveMatcherAgent(BaseAgent):
         candidates: list[dict[str, Any]] = []
         assets_with_tech = 0
         unversioned_skipped = 0
+        unconfirmed_per_asset_tech: dict[tuple[str, str], int] = {}
+        max_unconfirmed_per_tech = max(
+            1, int(getattr(self.settings, "CVE_UNCONFIRMED_MAX_PER_TECH", 3))
+        )
+
+        # Sort advisories so higher-severity / higher-CVSS entries fill the unconfirmed cap first.
+        sev_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+        ordered_cves = sorted(
+            cves,
+            key=lambda c: (
+                sev_order.get(str(c.get("severity") or "low").lower(), 4),
+                -(float(c.get("cvss_score") or 0.0)),
+                str(c.get("cve_id") or ""),
+            ),
+        )
 
         for asset in assets:
             eligible = _eligible_technologies(asset)
@@ -174,7 +225,7 @@ class TechCveMatcherAgent(BaseAgent):
             if not program_ids:
                 continue
 
-            for cve in cves:
+            for cve in ordered_cves:
                 cve_id = str(cve.get("cve_id") or "").strip()
                 if not cve_id:
                     continue
@@ -216,7 +267,22 @@ class TechCveMatcherAgent(BaseAgent):
                     continue
 
                 confirmed_version = bool(version_checks) and all(check["in_range"] is True for check in version_checks)
+                raw_sev = str(cve.get("severity") or "high").strip().lower()
 
+                if not confirmed_version:
+                    # Without confirmed version match, keep only high-signal advisories
+                    # and cap per (domain, tech) to avoid noise floods.
+                    if raw_sev not in _HIGH_SIGNAL_UNCONFIRMED_SEVS:
+                        unversioned_skipped += 1
+                        continue
+                    primary_tech = sorted(matched_names)[0].lower()
+                    cap_key = (str(domain).lower(), primary_tech)
+                    if unconfirmed_per_asset_tech.get(cap_key, 0) >= max_unconfirmed_per_tech:
+                        unversioned_skipped += 1
+                        continue
+                    unconfirmed_per_asset_tech[cap_key] = unconfirmed_per_asset_tech.get(cap_key, 0) + 1
+
+                needs_version_check = not confirmed_version
                 matched_tech_str = ", ".join(sorted({t for t, _ in matched_pairs}))
                 for program_id in program_ids:
                     candidates.append(
@@ -227,13 +293,15 @@ class TechCveMatcherAgent(BaseAgent):
                         "cve_id": cve_id,
                         "dedup_key": f"cve:{cve_id}:program:{program_id}",
                         "title": f"Potential {cve_id} exposure ({matched_tech_str})",
+                        "needs_version_check": needs_version_check,
                         "evidence": {
                             "matched_tech": matched_tech_str,
                             "asset_tech_stack": [item["name"] for item in eligible],
                             "fingerprint_evidence": matched_details,
                             "version_checks": version_checks,
                             "match_confidence": "version_confirmed" if confirmed_version else "technology_only",
-                            "requires_manual_version_validation": not confirmed_version,
+                            "needs_version_check": needs_version_check,
+                            "requires_manual_version_validation": needs_version_check,
                             "cve_affected_tech": affected_list,
                             "cve_summary": cve.get("summary", ""),
                             "cve_cvss_score": cve.get("cvss_score"),
@@ -241,7 +309,7 @@ class TechCveMatcherAgent(BaseAgent):
                             "cve_cwes": cve.get("cwes") or [],
                             "advisory_url": cve.get("advisory_url"),
                         },
-                        "severity": str(cve.get("severity") or "high").lower(),
+                        "severity": raw_sev,
                         "status": "raw",
                         "llm_reasoning": None,
                         "created_at": now,

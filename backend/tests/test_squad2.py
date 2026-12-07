@@ -135,7 +135,7 @@ async def test_tech_fingerprinter_detects_supported_technologies() -> None:
     doc = (await db["assets"].find({"domain": "app.example.com"}).to_list(1))[0]
     assert doc["tech_stack"] == ["Cloudflare", "Express"]
     assert doc["fingerprint_status"] == "ok"
-    assert doc["fingerprint_rules_version"] == "2"
+    assert doc["fingerprint_rules_version"] == "3"
 
     details = fingerprint_details({"server": "nginx/1.25.4", "cf-ray": "edge"})
     assert {item["name"] for item in details} == {"Cloudflare", "Nginx"}
@@ -302,3 +302,30 @@ async def test_change_detector_tracks_structured_drift_and_debounces_when_config
     assert {event["field"] for event in updated["change_events"]} >= {"title", "final_url", "security_headers"}
     assert updated["previous_snapshot"]["final_url"] == "https://app.example.com/login"
     assert len(updated["change_history"]) == 1
+
+
+def test_tech_fingerprinter_extracts_versions_and_avoids_header_bleed() -> None:
+    # Regression test: X-Powered-By: Next.js + Content-Length: 64 must NOT produce version="64".
+    next_details = fingerprint_details(
+        headers={"x-powered-by": "Next.js", "content-length": "64", "x-served-by": "cache-nyc1", "x-timer": "S1"},
+        body_excerpt='<script>self.__next_f.push([1,"a"])</script><img src="https://images.ctfassets.net/hero.png">',
+    )
+    by_name = {item["name"]: item for item in next_details}
+    assert {"Fastly", "Next.js", "Contentful"} <= set(by_name.keys())
+    assert by_name["Next.js"]["version"] is None
+    assert by_name["Fastly"]["category"] == "edge"
+
+    # Script URL ?ver= and <meta name="generator"> extraction from body HTML & meta_tags.
+    wp_details = fingerprint_details(
+        headers={"server": "openresty/1.25.3.1"},
+        meta_tags={},
+        body_excerpt=(
+            '<meta name="generator" content="WordPress 6.4.3">'
+            '<script src="/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>'
+        ),
+    )
+    wp_by_name = {item["name"]: item for item in wp_details}
+    assert wp_by_name["OpenResty"]["version"] == "1.25.3.1"
+    assert wp_by_name["WordPress"]["version"] == "6.4.3"
+    assert wp_by_name["jQuery"]["version"] == "3.7.1"
+    assert Settings(_env_file=None).MAX_ASSETS_PER_TICK == 10

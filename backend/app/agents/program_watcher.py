@@ -246,13 +246,16 @@ class ProgramWatcherAgent(BaseAgent):
         if error:
             set_fields["status"] = "error"
 
+        update_doc: dict[str, Any] = {
+            "$set": set_fields,
+            "$setOnInsert": {"created_at": now},
+        }
+        if error:
+            update_doc["$inc"] = {"consecutive_failures": 1}
+
         await self.db["source_state"].update_one(
             {"_id": state_id},
-            {
-                "$set": set_fields,
-                "$setOnInsert": {"created_at": now},
-                "$inc": {"consecutive_failures": 1} if error else {},
-            },
+            update_doc,
             upsert=True,
         )
 

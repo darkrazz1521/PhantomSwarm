@@ -9,10 +9,27 @@ from app.agents.base import BaseAgent
 from app.agents.finding_utils import insert_deduplicated_findings
 
 _POSTURE_TYPES = ("missing_hsts", "missing_csp", "missing_x_content_type_options", "missing_x_frame_options", "missing_referrer_policy", "wildcard_cors")
+_AUTH_STATUSES = frozenset({401, 403})
 
 
-def audit_asset_headers(asset: dict[str, Any], now: datetime, *, program_id: str | None = None, require_https: bool = True, success_status_only: bool = True, report_permissive_cors: bool = False, report_referrer: bool = False) -> list[dict[str, Any]]:
-    """Create evidence-backed findings only for meaningful response postures."""
+def _is_non_html_api_response(headers: dict[str, str], body_excerpt: str | None) -> bool:
+    """Return True when response is explicitly JSON/API data rather than HTML."""
+    content_type = headers.get("content-type", "").lower()
+    stripped_low = str(body_excerpt or "").lstrip()[:256].lower()
+    if (
+        "html" in content_type
+        or stripped_low.startswith("<!doctype")
+        or "<html" in stripped_low
+        or "<head" in stripped_low
+    ):
+        return False
+    if "application/json" in content_type or "+json" in content_type:
+        return True
+    return stripped_low.startswith("{") or stripped_low.startswith("[")
+
+
+def audit_asset_headers(asset: dict[str, Any], now: datetime, *, program_id: str | None = None, require_https: bool = True, success_status_only: bool = True, allow_auth_statuses: bool = True, report_permissive_cors: bool = False, report_referrer: bool = False) -> list[dict[str, Any]]:
+    """Create evidence-backed findings for HTML/2xx-3xx pages and 401/403 API gateways."""
     domain = str(asset["domain"])
     owner = program_id if program_id is not None else str(asset.get("program_id") or "")
     status, scheme = asset.get("http_status"), str(asset.get("scheme_used") or "").lower()
@@ -22,8 +39,11 @@ def audit_asset_headers(asset: dict[str, Any], now: datetime, *, program_id: str
         status_code = int(status) if status is not None else None
     except (TypeError, ValueError):
         status_code = None
-    if status_code is None or (success_status_only and not 200 <= status_code < 400) or (require_https and scheme != "https"):
+    is_success_or_redirect = status_code is not None and 200 <= status_code < 400
+    is_auth_status = allow_auth_statuses and status_code in _AUTH_STATUSES
+    if status_code is None or (success_status_only and not (is_success_or_redirect or is_auth_status)) or (require_https and scheme != "https"):
         return []
+    is_api_or_non_html = _is_non_html_api_response(headers, asset.get("body_excerpt"))
     csp = headers.get("content-security-policy", "")
     csp_has_frame_ancestors = "frame-ancestors" in csp.lower()
     cors_origin = headers.get("access-control-allow-origin", "")
@@ -35,16 +55,17 @@ def audit_asset_headers(asset: dict[str, Any], now: datetime, *, program_id: str
 
     if not headers.get("strict-transport-security"):
         build("missing_hsts", "Missing Strict-Transport-Security (HSTS) header", "low", {"missing_header": "strict-transport-security"})
-    if not csp:
+    if is_success_or_redirect and not is_api_or_non_html and not csp:
         build("missing_csp", "Missing Content-Security-Policy (CSP) header", "low", {"missing_header": "content-security-policy"})
     if not headers.get("x-content-type-options"):
         build("missing_x_content_type_options", "Missing X-Content-Type-Options header", "low", {"missing_header": "x-content-type-options"})
-    if not headers.get("x-frame-options") and not csp_has_frame_ancestors:
+    if is_success_or_redirect and not is_api_or_non_html and not headers.get("x-frame-options") and not csp_has_frame_ancestors:
         build("missing_x_frame_options", "Missing clickjacking protection header", "low", {"missing_header": "x-frame-options", "csp_has_frame_ancestors": False})
-    if report_referrer and not headers.get("referrer-policy"):
+    if is_success_or_redirect and report_referrer and not headers.get("referrer-policy"):
         build("missing_referrer_policy", "Missing Referrer-Policy header", "low", {"missing_header": "referrer-policy"})
-    if cors_origin == "*" and (cors_creds or report_permissive_cors):
-        build("wildcard_cors", "Wildcard CORS with credentials" if cors_creds else "Wildcard CORS header", "high" if cors_creds else "low", {"access_control_allow_origin": cors_origin, "allow_credentials": cors_creds, "risk_context": "credentialed cross-origin access" if cors_creds else "review endpoint sensitivity before reporting"})
+    if cors_origin == "*" and (cors_creds or report_permissive_cors or is_auth_status):
+        cors_severity = "high" if cors_creds else ("medium" if is_auth_status else "low")
+        build("wildcard_cors", "Wildcard CORS with credentials" if cors_creds else "Wildcard CORS header", cors_severity, {"access_control_allow_origin": cors_origin, "allow_credentials": cors_creds, "risk_context": "credentialed cross-origin access" if cors_creds else ("unauthenticated CORS exposure on protected endpoint" if is_auth_status else "review endpoint sensitivity before reporting")})
     return findings
 
 
@@ -60,7 +81,7 @@ class SecurityPostureAuditorAgent(BaseAgent):
         query: dict[str, Any] = {"status": "inspected", "http_status": {"$ne": None}}
         if inspected:
             query["domain"] = {"$in": inspected}
-        assets = await self.db["assets"].find(query, {"_id": 0, "domain": 1, "program_id": 1, "http_status": 1, "scheme_used": 1, "headers": 1, "inspected_at": 1}).sort([("inspected_at", -1), ("domain", 1)]).to_list(length=max(1, self.settings.MAX_POSTURE_ASSETS_PER_TICK))
+        assets = await self.db["assets"].find(query, {"_id": 0, "domain": 1, "program_id": 1, "http_status": 1, "scheme_used": 1, "headers": 1, "body_excerpt": 1, "inspected_at": 1}).sort([("inspected_at", -1), ("domain", 1)]).to_list(length=max(1, self.settings.MAX_POSTURE_ASSETS_PER_TICK))
         if not assets:
             return {"assets_audited": 0, "findings_created": 0, "duplicates_skipped": 0, "resolved_findings_dismissed": 0, "summary": "No reachable inspected assets available for posture audit"}
 
@@ -77,7 +98,7 @@ class SecurityPostureAuditorAgent(BaseAgent):
         for asset in assets:
             program_ids = sorted(set(owners.get(asset["domain"]) or [str(asset.get("program_id") or "")]))
             for program_id in filter(None, program_ids):
-                generated = audit_asset_headers(asset, now, program_id=program_id, require_https=self.settings.POSTURE_AUDIT_REQUIRE_HTTPS, success_status_only=self.settings.POSTURE_AUDIT_SUCCESS_STATUS_ONLY, report_permissive_cors=self.settings.POSTURE_REPORT_WILDCARD_CORS_WITHOUT_CREDENTIALS, report_referrer=self.settings.POSTURE_REPORT_MISSING_REFERRER_POLICY)
+                generated = audit_asset_headers(asset, now, program_id=program_id, require_https=self.settings.POSTURE_AUDIT_REQUIRE_HTTPS, success_status_only=self.settings.POSTURE_AUDIT_SUCCESS_STATUS_ONLY, allow_auth_statuses=self.settings.POSTURE_AUDIT_ALLOW_AUTH_STATUSES, report_permissive_cors=self.settings.POSTURE_REPORT_WILDCARD_CORS_WITHOUT_CREDENTIALS, report_referrer=self.settings.POSTURE_REPORT_MISSING_REFERRER_POLICY)
                 candidates.extend(generated)
                 expected_pairs.setdefault(asset["domain"], set()).update((item["finding_type"], program_id) for item in generated)
 

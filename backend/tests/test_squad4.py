@@ -134,17 +134,17 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
         ]
     )
 
-    # 1. Deterministic mode for first finding (MAX_REPORTS_PER_TICK=1)
+    # 1. Severity-first ordering runs high (web.example.com) before older medium (api.example.com).
     det_settings = Settings(LLM_API_KEY="", MAX_REMEDIATION_FINDINGS_PER_TICK=1)
     res_det = await RemediationAdvisorAgent(db=db, settings=det_settings).execute({})
     assert res_det["status"] == "success"
     assert res_det["details"]["findings_remediated"] == 1
     assert res_det["details"]["mode"] == "deterministic"
 
-    f1 = await db["findings"].find_one({"asset_domain": "api.example.com"})
-    assert "Access-Control-Allow-Origin" in f1["remediation"]
+    f1 = await db["findings"].find_one({"asset_domain": "web.example.com"})
+    assert "Upgrade Next.js" in f1["remediation"]
 
-    # 2. Groq mode for second finding
+    # 2. Groq mode remediates remaining medium finding (api.example.com)
     groq_calls: list[dict[str, Any]] = []
 
     def groq_handler(request: httpx.Request) -> httpx.Response:
@@ -152,7 +152,7 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
         groq_calls.append(json.loads(request.content.decode()))
         return httpx.Response(
             200,
-            json={"choices": [{"message": {"content": "1. Upgrade Next.js to >= 15.1.2."}}]},
+            json={"choices": [{"message": {"content": "1. Restrict CORS origin allowlist."}}]},
         )
 
     llm_settings = Settings(LLM_API_KEY="groq-secret", MAX_REMEDIATION_FINDINGS_PER_TICK=5)
@@ -169,8 +169,8 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
     assert groq_calls[0]["model"] == "openai/gpt-oss-20b"
     assert groq_calls[0]["reasoning_effort"] == "low"
     assert groq_calls[0]["reasoning_format"] == "hidden"
-    f2 = await db["findings"].find_one({"asset_domain": "web.example.com"})
-    assert "Upgrade Next.js" in f2["remediation"]
+    f2 = await db["findings"].find_one({"asset_domain": "api.example.com"})
+    assert "Restrict CORS" in f2["remediation"]
 
 
 def test_remediation_advisor_redacts_prompt_context_and_handles_new_posture_type() -> None:
@@ -336,3 +336,71 @@ def test_telegram_alert_formatting_escapes_html_and_limits_size() -> None:
     )
     assert "&lt;b&gt;unsafe&lt;/b&gt; next" in message
     assert len(message) <= 256
+
+
+@pytest.mark.asyncio
+async def test_squad4_pipeline_prioritizes_high_over_older_low_findings() -> None:
+    db = FakeMongoDatabase()
+    now = datetime.now(timezone.utc)
+    await db["findings"].insert_many(
+        [
+            {
+                "asset_domain": "old.example.com",
+                "program_id": "p1",
+                "dedup_key": "posture:missing_hsts",
+                "finding_type": "missing_hsts",
+                "title": "Old Low HSTS",
+                "severity": "low",
+                "status": "triaged",
+                "cvss_score": None,
+                "remediation": None,
+                "report_generated_at": None,
+                "evidence": {},
+                "created_at": now - timedelta(hours=1),
+            },
+            {
+                "asset_domain": "api.example.com",
+                "program_id": "p1",
+                "dedup_key": "posture:wildcard_cors",
+                "finding_type": "wildcard_cors",
+                "title": "New High Wildcard CORS",
+                "severity": "high",
+                "status": "triaged",
+                "cvss_score": None,
+                "remediation": None,
+                "report_generated_at": None,
+                "evidence": {"allow_credentials": True},
+                "created_at": now,
+            },
+        ]
+    )
+
+    cap_one = Settings(
+        LLM_API_KEY="",
+        MAX_SEVERITY_FINDINGS_PER_TICK=1,
+        MAX_REMEDIATION_FINDINGS_PER_TICK=1,
+        MAX_REPORTS_PER_TICK=1,
+    )
+    await SeverityEstimatorAgent(db=db, settings=cap_one).execute({})
+    await RemediationAdvisorAgent(db=db, settings=cap_one).execute({})
+    await ReportFormatterAgent(db=db, settings=cap_one).execute({})
+
+    high_finding = await db["findings"].find_one({"finding_type": "wildcard_cors"})
+    low_finding = await db["findings"].find_one({"finding_type": "missing_hsts"})
+    assert high_finding["cvss_score"] is not None
+    assert high_finding["remediation"] is not None
+    assert high_finding["report_generated_at"] is not None
+    assert low_finding["cvss_score"] is None
+    assert low_finding["report_generated_at"] is None
+
+    # Verify needs_version_check cap of 6.4 applies in severity estimator.
+    capped_score, _, _, _, _, conf = estimate_cvss_details(
+        {
+            "finding_type": "cve_match",
+            "severity": "critical",
+            "needs_version_check": True,
+            "evidence": {"cve_cvss_score": 9.8, "needs_version_check": True},
+        }
+    )
+    assert capped_score == 6.4
+    assert conf == "unconfirmed_version"

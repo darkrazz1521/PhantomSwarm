@@ -9,6 +9,8 @@ from typing import Any
 import httpx
 import pytest
 
+from pymongo.errors import BulkWriteError, WriteError
+
 from app.agents.asset_deduplicator import AssetDeduplicatorAgent
 from app.agents.base import BaseAgent
 from app.agents.program_watcher import ProgramWatcherAgent, _compute_scope_hash, _normalize_program
@@ -446,8 +448,122 @@ async def test_subdomain_collector_hackertarget_primary_and_crt_sh_fallback() ->
     # Verify timeouts and User-Agent headers per source.
     ht_calls = [c for c in calls if "api.hackertarget.com" in c[0]]
     crt_calls = [c for c in calls if "crt.sh" in c[0]]
-    # Transient source failures are retried before the collector continues.
+    # Transient source failures are retried (CRT_SH_MAX_RETRIES=1 -> 2 calls) before continuing.
     assert len(ht_calls) == 4
-    assert len(crt_calls) == 4
+    assert len(crt_calls) == 3
     assert all(c[1] == 10.0 and c[2] for c in ht_calls)
     assert crt_calls[0][1] == 15.0 and crt_calls[0][2]
+
+
+@pytest.mark.asyncio
+async def test_fake_mongo_validates_write_conflict_code_40_and_empty_inc_code_9() -> None:
+    db = FakeMongoDatabase()
+    with pytest.raises(WriteError) as exc_conflict:
+        await db["assets"].update_one(
+            {"domain": "x.example.com"},
+            {
+                "$setOnInsert": {"domain": "x.example.com", "observation_count": 0},
+                "$inc": {"observation_count": 1},
+            },
+            upsert=True,
+        )
+    assert exc_conflict.value.code == 40
+
+    with pytest.raises(WriteError) as exc_empty:
+        await db["feed_state"].update_one(
+            {"source": "github"},
+            {"$set": {"ok": True}, "$inc": {}},
+            upsert=True,
+        )
+    assert exc_empty.value.code == 9
+
+    from pymongo import UpdateOne
+
+    with pytest.raises(BulkWriteError) as exc_bulk:
+        await db["assets"].bulk_write(
+            [
+                UpdateOne(
+                    {"domain": "y.example.com"},
+                    {"$setOnInsert": {"observation_count": 0}, "$inc": {"observation_count": 1}},
+                    upsert=True,
+                )
+            ]
+        )
+    assert exc_bulk.value.details["writeErrors"][0]["code"] == 40
+
+    dedup = await AssetDeduplicatorAgent(db=db).execute(
+        {"discovered_assets": [{"domain": "clean.example.com", "program_id": "p1"}]}
+    )
+    assert dedup["status"] == "success"
+    doc = await db["assets"].find_one({"domain": "clean.example.com"})
+    assert doc["observation_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_subdomain_collector_legacy_scope_and_crt_fast_fail_503() -> None:
+    db = FakeMongoDatabase()
+    now = datetime.now(timezone.utc)
+    await db["programs"].insert_many(
+        [
+            {"program_id": "legacy:prog", "eligible_for_recon": True},
+            {"program_id": "exact:prog", "eligible_for_recon": True},
+            {"program_id": "inactive:prog", "eligible_for_recon": True},
+        ]
+    )
+    await db["scope_domains"].insert_many(
+        [
+            # Legacy document missing `is_active` must still be queried.
+            {
+                "program_id": "legacy:prog",
+                "domain": "legacy.example.com",
+                "is_wildcard": True,
+                "include_apex": False,
+                "last_checked_at": now - timedelta(hours=5),
+            },
+            # Non-wildcard exact hostname skips crt.sh entirely.
+            {
+                "program_id": "exact:prog",
+                "domain": "data-api.example.com",
+                "is_wildcard": False,
+                "include_apex": True,
+                "is_active": True,
+                "last_checked_at": now - timedelta(hours=4),
+            },
+            # Explicit is_active=False must stay excluded.
+            {
+                "program_id": "inactive:prog",
+                "domain": "inactive.example.com",
+                "is_wildcard": True,
+                "is_active": False,
+                "last_checked_at": now - timedelta(hours=6),
+            },
+        ]
+    )
+
+    crt_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal crt_calls
+        url = str(request.url)
+        if "api.hackertarget.com" in url:
+            if "legacy.example.com" in url:
+                return httpx.Response(200, text="app.legacy.example.com,1.2.3.4\n")
+            return httpx.Response(200, text="API count exceeded - Increase Quota with Membership")
+        if "crt.sh" in url:
+            crt_calls += 1
+            return httpx.Response(503)
+        raise AssertionError(url)
+
+    settings = Settings(DOMAINS_PER_TICK=5, CRT_SH_RATE_LIMIT_SECONDS=0.0, CRT_SH_MAX_RETRIES=1)
+    ctx: dict[str, Any] = {}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        res = await SubdomainCollectorAgent(db=db, settings=settings, http_client=client).execute(ctx)
+
+    assert res["status"] == "success"
+    domains_checked = {r["domain"] for r in res["details"]["domain_results"]}
+    assert domains_checked == {"legacy.example.com", "data-api.example.com"}
+    assert "inactive.example.com" not in domains_checked
+    # Wildcard domain fast-fails 503 with 1 crt.sh call; non-wildcard skips crt.sh completely.
+    assert crt_calls == 1
+    found = {a["domain"] for a in ctx["discovered_assets"]}
+    assert {"app.legacy.example.com", "data-api.example.com"} <= found

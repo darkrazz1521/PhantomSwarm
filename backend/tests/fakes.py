@@ -7,7 +7,37 @@ from datetime import datetime, timezone
 from typing import Any
 
 from pymongo import UpdateOne
-from pymongo.errors import BulkWriteError, DuplicateKeyError
+from pymongo.errors import BulkWriteError, DuplicateKeyError, WriteError
+
+_UPDATE_MODIFIER_OPS: tuple[str, ...] = ("$set", "$setOnInsert", "$inc", "$unset", "$addToSet", "$pull")
+
+
+def _paths_conflict(path_a: str, path_b: str) -> bool:
+    return (
+        path_a == path_b
+        or path_b.startswith(f"{path_a}.")
+        or path_a.startswith(f"{path_b}.")
+    )
+
+
+def _validate_update_operators(update: dict[str, Any]) -> None:
+    """Mirror real MongoDB WriteError checks for empty modifiers and path conflicts (code 40)."""
+    seen_paths: list[str] = []
+    for op in _UPDATE_MODIFIER_OPS:
+        if op not in update:
+            continue
+        spec = update[op]
+        if not isinstance(spec, dict) or not spec:
+            raise WriteError(f"'{op}' is empty. You must specify a field.", code=9)
+        for field_path in spec:
+            path_str = str(field_path)
+            for prev_path in seen_paths:
+                if _paths_conflict(prev_path, path_str):
+                    raise WriteError(
+                        f"Updating the path '{path_str}' would create a conflict at '{prev_path}'",
+                        code=40,
+                    )
+            seen_paths.append(path_str)
 
 
 def _match_condition(doc_val: Any, cond: Any) -> bool:
@@ -264,6 +294,7 @@ class FakeCollection:
         update: dict[str, Any],
         upsert: bool = False,
     ) -> _FakeUpdateResult:
+        _validate_update_operators(update)
         for row_idx, existing in enumerate(self.docs):
             if _matches_filter(existing, filt):
                 updated = copy.deepcopy(existing)
@@ -329,19 +360,33 @@ class FakeCollection:
     ) -> _FakeBulkWriteResult:
         upserted = 0
         modified = 0
-        for op in operations:
+        write_errors: list[dict[str, Any]] = []
+        for idx, op in enumerate(operations):
             if isinstance(op, UpdateOne):
-                res = await self.update_one(
-                    op._filter,
-                    op._doc,
-                    upsert=op._upsert,
-                )
-                if res.upserted_id is not None:
-                    upserted += 1
-                elif res.modified_count > 0:
-                    modified += 1
+                try:
+                    res = await self.update_one(
+                        op._filter,
+                        op._doc,
+                        upsert=op._upsert,
+                    )
+                    if res.upserted_id is not None:
+                        upserted += 1
+                    elif res.modified_count > 0:
+                        modified += 1
+                except WriteError as exc:
+                    write_errors.append(
+                        {"index": idx, "code": getattr(exc, "code", 40), "errmsg": str(exc)}
+                    )
+                    if ordered:
+                        raise BulkWriteError(
+                            {"writeErrors": write_errors, "nUpserted": upserted, "nModified": modified}
+                        ) from exc
             else:
                 raise NotImplementedError(f"Unsupported bulk operation: {type(op)}")
+        if write_errors:
+            raise BulkWriteError(
+                {"writeErrors": write_errors, "nUpserted": upserted, "nModified": modified}
+            )
         return _FakeBulkWriteResult(upserted_count=upserted, modified_count=modified)
 
     async def find_one(

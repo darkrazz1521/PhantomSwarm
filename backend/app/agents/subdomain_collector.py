@@ -14,6 +14,7 @@ from app.agents.domain_utils import matches_out_of_scope, normalize_hostname
 from app.config import Settings
 
 DEFAULT_USER_AGENT = "PhantomSwarm/1.0 (passive-osint)"
+_FAST_FAIL_CRT_STATUSES = frozenset({502, 503})
 _HACKERTARGET_ERROR_MARKERS: tuple[str, ...] = (
     "error check your search parameter",
     "api count exceeded",
@@ -71,8 +72,12 @@ class SubdomainCollectorAgent(BaseAgent):
         return data[: self.settings.MAX_CRT_RECORDS_PER_DOMAIN]
 
     async def _get_with_retry(self, client: httpx.AsyncClient, url: str, timeout_seconds: float, source: str) -> httpx.Response:
-        retries = max(0, self.settings.SUBDOMAIN_SOURCE_MAX_RETRIES)
-        rate_limit = self.settings.HACKERTARGET_RATE_LIMIT_SECONDS if source == "hackertarget" else self.settings.CRT_SH_RATE_LIMIT_SECONDS
+        if source == "crt.sh":
+            retries = max(0, min(self.settings.CRT_SH_MAX_RETRIES, self.settings.SUBDOMAIN_SOURCE_MAX_RETRIES))
+            rate_limit = self.settings.CRT_SH_RATE_LIMIT_SECONDS
+        else:
+            retries = max(0, self.settings.SUBDOMAIN_SOURCE_MAX_RETRIES)
+            rate_limit = self.settings.HACKERTARGET_RATE_LIMIT_SECONDS
         for attempt in range(retries + 1):
             if rate_limit > 0:
                 await asyncio.sleep(rate_limit if attempt == 0 else 0)
@@ -85,7 +90,13 @@ class SubdomainCollectorAgent(BaseAgent):
                     raise ValueError(f"{source} response exceeds byte limit")
                 response.raise_for_status()
                 return response
-            except (httpx.HTTPError, ValueError):
+            except (httpx.HTTPError, ValueError) as exc:
+                if (
+                    source == "crt.sh"
+                    and isinstance(exc, httpx.HTTPStatusError)
+                    and exc.response.status_code in _FAST_FAIL_CRT_STATUSES
+                ):
+                    raise
                 if attempt >= retries:
                     raise
                 await asyncio.sleep(self.settings.SUBDOMAIN_SOURCE_RETRY_BASE_SECONDS * (2 ** attempt))
@@ -177,46 +188,70 @@ class SubdomainCollectorAgent(BaseAgent):
         root_domain: str,
         out_patterns: list[str],
         include_apex: bool,
+        *,
+        is_wildcard: bool = True,
     ) -> tuple[list[str], str | None, str, str | None, bool]:
-        """Try HackerTarget first, falling back to crt.sh on failure or 0 results."""
-        ht_error: str | None = None
-        ht_subdomains: list[str] = []
-        try:
-            ht_body = await self._query_hackertarget(client, root_domain)
-            ht_subdomains = self._extract_hackertarget_subdomains(
-                ht_body,
-                root_domain,
-                out_patterns,
-                include_apex,
-            )
-        except httpx.TimeoutException as exc:
-            ht_error = f"hackertarget timeout after {self.settings.HACKERTARGET_TIMEOUT_SECONDS}s: {exc}"
-            self.logger.warning("HackerTarget timeout for '%s': %s", root_domain, exc)
-        except Exception as exc:
-            ht_error = f"hackertarget {type(exc).__name__}: {exc}"
-            self.logger.warning("HackerTarget query failed for '%s': %s", root_domain, exc)
+        """Run HackerTarget and crt.sh concurrently (skipping crt.sh wildcard enum for exact hosts)."""
+        async def _run_ht() -> tuple[list[str], str | None]:
+            try:
+                ht_body = await self._query_hackertarget(client, root_domain)
+                subs = self._extract_hackertarget_subdomains(
+                    ht_body,
+                    root_domain,
+                    out_patterns,
+                    include_apex,
+                )
+                return subs, None
+            except httpx.TimeoutException as exc:
+                err = f"hackertarget timeout after {self.settings.HACKERTARGET_TIMEOUT_SECONDS}s: {exc}"
+                self.logger.warning("HackerTarget timeout for '%s': %s", root_domain, exc)
+                return [], err
+            except Exception as exc:
+                err = f"hackertarget {type(exc).__name__}: {exc}"
+                self.logger.warning("HackerTarget query failed for '%s': %s", root_domain, exc)
+                return [], err
 
-        # Query both passive sources and merge coverage; crt.sh is not merely a fallback.
-        try:
-            records = await self._query_crt_sh(client, root_domain)
-            crt_subdomains = self._extract_subdomains(records, root_domain, out_patterns, include_apex)
+        async def _run_crt() -> tuple[list[str], str | None, str]:
+            try:
+                records = await self._query_crt_sh(client, root_domain)
+                subs = self._extract_subdomains(records, root_domain, out_patterns, include_apex)
+                return subs, None, "ok"
+            except httpx.TimeoutException as exc:
+                err = f"crt.sh timeout after {self.settings.CRT_SH_TIMEOUT_SECONDS}s: {exc}"
+                self.logger.warning("crt.sh timeout for '%s': %s", root_domain, exc)
+                return [], err, "timeout"
+            except Exception as exc:
+                err = f"crt.sh {type(exc).__name__}: {exc}"
+                self.logger.warning("crt.sh query failed for '%s': %s", root_domain, exc)
+                return [], err, "error"
+
+        if not is_wildcard:
+            ht_subdomains, ht_error = await _run_ht()
+            exact_hosts: list[str] = []
+            if include_apex and not matches_out_of_scope(root_domain, out_patterns):
+                exact_hosts = self._filter_subdomains([root_domain], root_domain, out_patterns, include_apex=True)
+            merged = sorted(set(ht_subdomains) | set(exact_hosts))[: self.settings.MAX_SUBDOMAINS_PER_DOMAIN]
+            if merged:
+                return merged, "hackertarget" if ht_subdomains else "scope_exact", "ok", ht_error, False
+            return [], None, "timeout" if ht_error and "timeout" in ht_error.lower() else "ok", ht_error, False
+
+        (ht_subdomains, ht_error), (crt_subdomains, crt_error, crt_status) = await asyncio.gather(
+            _run_ht(),
+            _run_crt(),
+        )
+        errors = [err for err in (ht_error, crt_error) if err]
+        combined_error = " | ".join(errors) if errors else None
+
+        if ht_subdomains or crt_subdomains:
             merged = sorted(set(ht_subdomains) | set(crt_subdomains))[: self.settings.MAX_SUBDOMAINS_PER_DOMAIN]
             primary = "hackertarget" if ht_subdomains else "crt.sh"
-            return merged, primary, "ok", ht_error, bool(ht_error or not ht_subdomains)
-        except httpx.TimeoutException as exc:
-            crt_error = f"crt.sh timeout after {self.settings.CRT_SH_TIMEOUT_SECONDS}s: {exc}"
-            self.logger.warning("crt.sh timeout for '%s': %s", root_domain, exc)
-            combined_error = f"{ht_error} | {crt_error}" if ht_error else crt_error
-            if ht_subdomains:
-                return ht_subdomains, "hackertarget", "ok", combined_error, False
-            return [], None, "timeout", combined_error, True
-        except Exception as exc:
-            crt_error = f"crt.sh {type(exc).__name__}: {exc}"
-            self.logger.warning("crt.sh query failed for '%s': %s", root_domain, exc)
-            combined_error = f"{ht_error} | {crt_error}" if ht_error else crt_error
-            if ht_subdomains:
-                return ht_subdomains, "hackertarget", "ok", combined_error, False
-            return [], None, "error", combined_error, True
+            fallback_used = bool(ht_error or (not ht_subdomains and crt_subdomains))
+            return merged, primary, "ok", combined_error, fallback_used
+
+        if crt_error is None:
+            return [], "crt.sh" if ht_error else "hackertarget", "ok", combined_error, bool(ht_error)
+
+        return [], None, crt_status, combined_error, True
 
     async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
         ctx = context if context is not None else {}
@@ -231,7 +266,12 @@ class SubdomainCollectorAgent(BaseAgent):
         ]
         cursor = (
             self.db["scope_domains"]
-            .find({"program_id": {"$in": eligible_program_ids}})
+            .find(
+                {
+                    "program_id": {"$in": eligible_program_ids},
+                    "is_active": {"$ne": False},
+                }
+            )
             .sort([("last_checked_at", 1), ("updated_at", 1)])
             .limit(limit)
         )
@@ -267,6 +307,7 @@ class SubdomainCollectorAgent(BaseAgent):
                 platform = scope_doc.get("platform", "unknown")
                 out_patterns = scope_doc.get("out_of_scope_patterns") or []
                 include_apex = bool(scope_doc.get("include_apex"))
+                is_wildcard = bool(scope_doc.get("is_wildcard", True))
 
                 checked_at = datetime.now(timezone.utc)
                 (
@@ -275,7 +316,13 @@ class SubdomainCollectorAgent(BaseAgent):
                     status,
                     error_detail,
                     fallback_used,
-                ) = await self._collect_for_domain(client, root_domain, out_patterns, include_apex)
+                ) = await self._collect_for_domain(
+                    client,
+                    root_domain,
+                    out_patterns,
+                    include_apex,
+                    is_wildcard=is_wildcard,
+                )
 
                 if source_used in source_counts:
                     source_counts[source_used] += 1

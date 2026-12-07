@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.agents.base import BaseAgent
+from app.agents.finding_utils import fetch_prioritized_findings
 
 _HIGH_VALUE_DOMAIN_RE = re.compile(
     r"(?:^|[.-])(dev|stage|staging|hml|admin|api)(?:\d*[.-]|$)",
@@ -73,7 +74,11 @@ def estimate_cvss_details(finding: dict[str, Any], unconfirmed_cve_cap: float = 
             score += 0.7
 
     confidence = "confirmed"
-    if finding_type == "cve_match" and evidence.get("requires_manual_version_validation"):
+    if finding_type == "cve_match" and (
+        evidence.get("requires_manual_version_validation")
+        or evidence.get("needs_version_check")
+        or finding.get("needs_version_check")
+    ):
         score = min(score, max(0.0, min(10.0, unconfirmed_cve_cap)))
         confidence = "unconfirmed_version"
 
@@ -107,12 +112,10 @@ class SeverityEstimatorAgent(BaseAgent):
 
     async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
         limit = max(1, self.settings.MAX_SEVERITY_FINDINGS_PER_TICK)
-        findings = await (
-            self.db["findings"]
-            .find({"status": "triaged", "cvss_score": None})
-            .sort([("created_at", 1)])
-            .limit(limit)
-            .to_list(length=limit)
+        findings = await fetch_prioritized_findings(
+            self.db,
+            {"status": "triaged", "cvss_score": None},
+            limit,
         )
 
         if not findings:

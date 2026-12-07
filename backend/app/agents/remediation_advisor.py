@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 
 from app.agents.base import BaseAgent, build_groq_chat_payload, strip_think_blocks
+from app.agents.finding_utils import fetch_prioritized_findings
 from app.config import Settings
 
 _SENSITIVE_KEYS = frozenset({"authorization", "cookie", "set_cookie", "token", "secret", "password", "api_key", "apikey"})
@@ -180,18 +181,14 @@ class RemediationAdvisorAgent(BaseAgent):
         ctx = context if context is not None else {}
         limit = max(1, self.settings.MAX_REMEDIATION_FINDINGS_PER_TICK)
 
-        findings = await (
-            self.db["findings"]
-            .find(
-                {
-                    "status": "triaged",
-                    "cvss_score": {"$ne": None},
-                    "remediation": None,
-                }
-            )
-            .sort([("created_at", 1)])
-            .limit(limit)
-            .to_list(length=limit)
+        findings = await fetch_prioritized_findings(
+            self.db,
+            {
+                "status": "triaged",
+                "cvss_score": {"$ne": None},
+                "remediation": None,
+            },
+            limit,
         )
 
         if not findings:

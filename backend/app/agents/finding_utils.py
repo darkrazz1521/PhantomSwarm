@@ -1,10 +1,101 @@
-"""Shared helpers for deduplicated raw finding insertion."""
+"""Shared helpers for deduplicated raw finding insertion and severity-first queuing."""
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from pymongo.errors import BulkWriteError
+
+SEVERITY_RANK: dict[str, int] = {
+    "critical": 0,
+    "high": 1,
+    "medium": 2,
+    "low": 3,
+    "info": 4,
+    "none": 5,
+}
+_HIGH_TIERS: tuple[str, ...] = ("critical", "high", "Critical", "High", "CRITICAL", "HIGH")
+_MEDIUM_TIERS: tuple[str, ...] = ("medium", "Medium", "MEDIUM")
+_NON_LOW_TIERS: tuple[str, ...] = (*_HIGH_TIERS, *_MEDIUM_TIERS)
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _created_sort_value(value: Any) -> float:
+    if isinstance(value, datetime):
+        dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+        return dt.timestamp()
+    return _EPOCH.timestamp()
+
+
+def finding_priority_sort_key(finding: dict[str, Any]) -> tuple[int, float, str, str]:
+    """Order findings by severity tier (critical->high->medium->low->info) then created_at asc."""
+    severity = str(finding.get("severity") or "low").strip().lower()
+    rank = SEVERITY_RANK.get(severity, 5)
+    return (
+        rank,
+        _created_sort_value(finding.get("created_at")),
+        str(finding.get("asset_domain") or ""),
+        str(finding.get("dedup_key") or ""),
+    )
+
+
+async def fetch_prioritized_findings(
+    db: Any,
+    base_filter: dict[str, Any],
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Fetch bounded findings prioritizing Critical/High -> Medium -> Low/Info, oldest-first within tier."""
+    cap = max(1, int(limit))
+    collected: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str, str]] = set()
+
+    def _add_rows(rows: list[dict[str, Any]]) -> None:
+        for row in rows:
+            identity = (
+                str(row.get("_id") or ""),
+                str(row.get("asset_domain") or ""),
+                str(row.get("dedup_key") or ""),
+            )
+            if identity in seen_keys:
+                continue
+            seen_keys.add(identity)
+            collected.append(row)
+
+    high_filter = {"$and": [base_filter, {"severity": {"$in": list(_HIGH_TIERS)}}]}
+    high_rows = await (
+        db["findings"]
+        .find(high_filter)
+        .sort([("created_at", 1)])
+        .limit(cap * 5)
+        .to_list(length=cap * 5)
+    )
+    _add_rows(high_rows)
+
+    if len(collected) < cap:
+        med_filter = {"$and": [base_filter, {"severity": {"$in": list(_MEDIUM_TIERS)}}]}
+        med_rows = await (
+            db["findings"]
+            .find(med_filter)
+            .sort([("created_at", 1)])
+            .limit(cap * 3)
+            .to_list(length=cap * 3)
+        )
+        _add_rows(med_rows)
+
+    if len(collected) < cap:
+        rem_filter = {"$and": [base_filter, {"severity": {"$nin": list(_NON_LOW_TIERS)}}]}
+        rem_rows = await (
+            db["findings"]
+            .find(rem_filter)
+            .sort([("created_at", 1)])
+            .limit(cap - len(collected))
+            .to_list(length=cap - len(collected))
+        )
+        _add_rows(rem_rows)
+
+    collected.sort(key=finding_priority_sort_key)
+    return collected[:cap]
 
 
 async def insert_deduplicated_findings(

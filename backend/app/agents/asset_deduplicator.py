@@ -138,7 +138,19 @@ class AssetDeduplicatorAgent(BaseAgent):
         scope_ops = [
             UpdateOne(
                 {"asset_domain": domain, "program_id": program_id},
-                {"$set": {"asset_domain": domain, "program_id": program_id, "platform": str(item.get("platform") or "unknown"), "root_domain": str(item.get("root_domain") or domain), "last_seen_at": now, "is_active": True}, "$setOnInsert": {"first_seen_at": now, "observation_count": 0}, "$inc": {"observation_count": 1}, "$addToSet": {"sources": {"$each": item["sources"]}}},
+                {
+                    "$set": {
+                        "asset_domain": domain,
+                        "program_id": program_id,
+                        "platform": str(item.get("platform") or "unknown"),
+                        "root_domain": str(item.get("root_domain") or domain),
+                        "last_seen_at": now,
+                        "is_active": True,
+                    },
+                    "$setOnInsert": {"first_seen_at": now},
+                    "$inc": {"observation_count": 1},
+                    "$addToSet": {"sources": {"$each": item["sources"]}},
+                },
                 upsert=True,
             )
             for (domain, program_id), item in scope_candidates.items()

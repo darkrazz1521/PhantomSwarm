@@ -34,8 +34,9 @@ class Settings(BaseSettings):
     DOMAINS_PER_TICK: int = 2
     HACKERTARGET_TIMEOUT_SECONDS: float = 10.0
     HACKERTARGET_RATE_LIMIT_SECONDS: float = 1.0
-    CRT_SH_TIMEOUT_SECONDS: float = 15.0
-    CRT_SH_RATE_LIMIT_SECONDS: float = 2.0
+    CRT_SH_TIMEOUT_SECONDS: float = 6.0
+    CRT_SH_RATE_LIMIT_SECONDS: float = 1.0
+    CRT_SH_MAX_RETRIES: int = 1
     SUBDOMAIN_SOURCE_MAX_RETRIES: int = 2
     SUBDOMAIN_SOURCE_RETRY_BASE_SECONDS: float = 0.5
     SUBDOMAIN_RESPONSE_MAX_BYTES: int = 2 * 1024 * 1024
@@ -47,7 +48,7 @@ class Settings(BaseSettings):
 
     # Squad 2 settings
     HTTP_PROBE_TIMEOUT_SECONDS: float = 8.0
-    MAX_ASSETS_PER_TICK: int = 5
+    MAX_ASSETS_PER_TICK: int = 10
     MAX_FINGERPRINT_ASSETS_PER_TICK: int = 50
     MAX_PROBE_BYTES: int = 102400  # 100 KB
     MAX_CONCURRENT_PROBES: int = 3
@@ -73,18 +74,24 @@ class Settings(BaseSettings):
 
     # Squad 3 settings
     CVE_FEED_URL: str = "https://api.github.com/advisories?per_page=20&severity=high"
+    CVE_FALLBACK_KEV_URL: str = (
+        "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    )
+    CVE_FALLBACK_KEV_LIMIT: int = 20
     CVE_REFRESH_HOURS: int = 6
     CVE_MAX_ADVISORIES_PER_TICK: int = 100
     CVE_MAX_PAGES: int = 2
     CVE_MAX_RETRIES: int = 2
     CVE_RETRY_BASE_SECONDS: float = 0.5
-    CVE_RESPONSE_MAX_BYTES: int = 2 * 1024 * 1024
+    CVE_RESPONSE_MAX_BYTES: int = 4 * 1024 * 1024
     MAX_CVE_MATCH_ASSETS_PER_TICK: int = 500
     MAX_CVE_MATCH_ADVISORIES_PER_TICK: int = 200
-    CVE_MATCH_REQUIRE_VERSION: bool = True
+    CVE_MATCH_REQUIRE_VERSION: bool = False
+    CVE_UNCONFIRMED_MAX_PER_TECH: int = 3
     MAX_POSTURE_ASSETS_PER_TICK: int = 100
     POSTURE_AUDIT_REQUIRE_HTTPS: bool = True
     POSTURE_AUDIT_SUCCESS_STATUS_ONLY: bool = True
+    POSTURE_AUDIT_ALLOW_AUTH_STATUSES: bool = True
     POSTURE_REPORT_WILDCARD_CORS_WITHOUT_CREDENTIALS: bool = False
     POSTURE_REPORT_MISSING_REFERRER_POLICY: bool = False
     POSTURE_CLOSE_RESOLVED_RAW_FINDINGS: bool = True

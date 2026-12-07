@@ -11,6 +11,7 @@ from typing import Any
 from pymongo import UpdateOne
 
 from app.agents.base import BaseAgent
+from app.agents.finding_utils import fetch_prioritized_findings
 
 _REPORT_SCHEMA_VERSION = "2"
 _SENSITIVE_KEYS = frozenset({"authorization", "cookie", "set_cookie", "token", "secret", "password", "api_key", "apikey"})
@@ -120,19 +121,15 @@ class ReportFormatterAgent(BaseAgent):
 
     async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
         limit = max(1, self.settings.MAX_REPORTS_PER_TICK)
-        findings = await (
-            self.db["findings"]
-            .find(
-                {
-                    "status": "triaged",
-                    "cvss_score": {"$ne": None},
-                    "remediation": {"$ne": None},
-                    "report_generated_at": None,
-                }
-            )
-            .sort([("created_at", 1)])
-            .limit(limit)
-            .to_list(length=limit)
+        findings = await fetch_prioritized_findings(
+            self.db,
+            {
+                "status": "triaged",
+                "cvss_score": {"$ne": None},
+                "remediation": {"$ne": None},
+                "report_generated_at": None,
+            },
+            limit,
         )
 
         if not findings:
