@@ -9,7 +9,7 @@ import {
   Home,
   Layers,
   LogOut,
-  Menu,
+  MoreHorizontal,
   Play,
   Radar,
   RefreshCw,
@@ -43,13 +43,15 @@ import {
 } from "./components/ui";
 
 const NAV_ITEMS = [
-  { id: "brain", label: "Neural Brain", icon: BrainCircuit },
-  { id: "overview", label: "Command Center", icon: Activity },
-  { id: "assets", label: "Assets", icon: Radar },
-  { id: "findings", label: "Triage Queue", icon: ShieldAlert },
-  { id: "reports", label: "Report Studio", icon: FileText },
-  { id: "programs", label: "Programs", icon: Layers },
+  { id: "brain", label: "Neural Brain", mobileLabel: "Brain", icon: BrainCircuit },
+  { id: "overview", label: "Command Center", mobileLabel: "Ops", icon: Activity },
+  { id: "assets", label: "Assets", mobileLabel: "Assets", icon: Radar },
+  { id: "findings", label: "Triage Queue", mobileLabel: "Triage", icon: ShieldAlert },
+  { id: "reports", label: "Report Studio", mobileLabel: "Reports", icon: FileText },
+  { id: "programs", label: "Programs", mobileLabel: "Programs", icon: Layers },
 ];
+
+const MOBILE_DOCK_TABS = NAV_ITEMS.slice(0, 5);
 
 const POLL_OPTIONS = [
   { label: "Off", value: 0 },
@@ -70,7 +72,7 @@ export default function App() {
   const [assetsInitialSearch, setAssetsInitialSearch] = useState("");
   const [cinemaMode, setCinemaMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [pollInterval, setPollInterval] = useState(() => getStoredPollInterval());
 
   // PWA install prompt state
@@ -124,6 +126,7 @@ export default function App() {
     setAssetsInitialSearch("");
     setCinemaMode(false);
     setPaletteOpen(false);
+    setMobileSheetOpen(false);
     setViewingHome(false);
     setToasts([]);
   }, []);
@@ -295,7 +298,7 @@ export default function App() {
     }
   }, []);
 
-  // Initial authenticated preload so Hot Targets & Command Palette always have data
+  // Initial authenticated preload
   useEffect(() => {
     if (!authToken) return;
     loadOverviewAndAgents();
@@ -368,14 +371,14 @@ export default function App() {
     if (tabId === "assets" && optionalAssetQuery) {
       setAssetsInitialSearch(optionalAssetQuery);
     }
-    setMobileMenuOpen(false);
+    setMobileSheetOpen(false);
   }, []);
 
   const handleInspectAgent = useCallback((agentName) => {
     setViewingHome(false);
     setActiveTab("brain");
     setSelectedAgentName(agentName);
-    setMobileMenuOpen(false);
+    setMobileSheetOpen(false);
   }, []);
 
   const handleRunTick = async () => {
@@ -515,13 +518,11 @@ export default function App() {
 
   const sidebarContent = (
     <div className="flex flex-col h-full">
-      {/* Brand Header (clicks through to Chrysalis Home) */}
       <button
         type="button"
         onClick={() => {
           setCinemaMode(false);
           setViewingHome(true);
-          setMobileMenuOpen(false);
         }}
         className="h-16 px-5 flex items-center gap-3 border-b border-rose-200/12 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
       >
@@ -538,7 +539,6 @@ export default function App() {
         </div>
       </button>
 
-      {/* Navigation with Smooth Rose-Orchid layoutId Pill */}
       <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -575,7 +575,6 @@ export default function App() {
             onClick={() => {
               setCinemaMode(false);
               setViewingHome(true);
-              setMobileMenuOpen(false);
             }}
             className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-mono text-rose-200/60 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
           >
@@ -585,7 +584,6 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Bottom Operator & Status Card */}
       <div className="p-4 border-t border-rose-200/12 space-y-2.5">
         <div className="p-3 rounded-xl bg-[#07040C]/85 border border-rose-200/12 text-[11px] font-mono space-y-1.5">
           <div className="flex items-center justify-between text-rose-200/70">
@@ -608,7 +606,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen relative text-[#FDF2F8] flex selection:bg-rose-500/30">
+    <div className="min-h-dvh relative text-[#FDF2F8] flex selection:bg-rose-500/30">
       <AtmosphericBackdrop />
 
       {/* Global Command Palette (Ctrl+K) */}
@@ -634,60 +632,36 @@ export default function App() {
         onLogout={() => handleLogout("home")}
       />
 
-      {/* Desktop Sidebar (hidden during Zen Cinema Mode) */}
+      {/* Desktop Sidebar (lg and above, hidden during Zen Cinema Mode) */}
       {!cinemaMode && (
-        <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-rose-200/12 bg-[#0D0716]/80 backdrop-blur-2xl sticky top-0 h-screen z-20">
+        <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-rose-200/12 bg-[#0D0716]/80 backdrop-blur-2xl sticky top-0 h-dvh z-20">
           {sidebarContent}
         </aside>
       )}
 
-      {/* Mobile Sidebar Drawer */}
-      <AnimatePresence>
-        {mobileMenuOpen && !cinemaMode && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-40 lg:hidden flex bg-[#07040C]/80 backdrop-blur-sm"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <motion.aside
-              initial={{ x: -260 }}
-              animate={{ x: 0 }}
-              exit={{ x: -260 }}
-              transition={{ type: "spring", stiffness: 380, damping: 35 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-64 h-full bg-[#120B1C] border-r border-rose-200/15"
-            >
-              {sidebarContent}
-            </motion.aside>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0 relative z-10">
-        {/* Sticky Top Status Bar (hidden during Zen Cinema Mode) */}
+        {/* Sticky Top Header (Mobile Compact Header + Desktop Top Bar) */}
         {!cinemaMode && (
-          <header className="sticky top-0 z-20 h-16 px-4 lg:px-6 border-b border-rose-200/12 bg-[#07040C]/75 backdrop-blur-2xl flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 rounded-xl border border-rose-200/15 bg-[#120B1C] text-rose-100 cursor-pointer"
-                aria-label="Open menu"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
+          <header className="sticky top-0 z-20 h-14 lg:h-16 px-4 lg:px-6 border-b border-rose-200/12 bg-[#07040C]/80 backdrop-blur-2xl flex items-center justify-between gap-2.5 pt-[env(safe-area-inset-top)]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {/* Mobile Tiny Heartbeat Dot + View Title */}
+              <span className="relative flex h-2 w-2 lg:hidden shrink-0">
+                {isHealthy && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex rounded-full h-2 w-2 ${
+                    isHealthy ? "bg-emerald-400" : "bg-rose-400"
+                  }`}
+                />
+              </span>
 
-              <div className="min-w-0">
-                <h1 className="font-display text-sm sm:text-base font-bold text-rose-50 truncate">
-                  {currentTabMeta.label}
-                </h1>
-              </div>
+              <h1 className="font-display text-sm sm:text-base font-bold text-rose-50 truncate">
+                {currentTabMeta.label}
+              </h1>
 
-              {/* Swarm Heartbeat + Latency Pill */}
+              {/* Desktop / Tablet Swarm Heartbeat + Latency Pill */}
               <div
                 className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[11px] font-mono tabular-nums ${
                   isHealthy
@@ -714,13 +688,13 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {/* Ctrl+K Palette Trigger */}
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Ctrl+K Palette Trigger (Desktop) */}
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
                 title="Open Command Palette (Ctrl+K)"
-                className="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#120B1C]/85 hover:bg-[#191026] border border-rose-200/15 text-xs font-mono text-rose-200/75 hover:text-white transition-colors cursor-pointer"
+                className="hidden lg:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#120B1C]/85 hover:bg-[#191026] border border-rose-200/15 text-xs font-mono text-rose-200/75 hover:text-white transition-colors cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5 text-rose-300" />
                 <span>Jump</span>
@@ -729,7 +703,7 @@ export default function App() {
                 </kbd>
               </button>
 
-              {/* PWA Install App Button */}
+              {/* PWA Install App Button (Desktop) */}
               {deferredInstallPrompt && (
                 <button
                   type="button"
@@ -741,8 +715,8 @@ export default function App() {
                 </button>
               )}
 
-              {/* Segmented Polling Toggle */}
-              <div className="hidden md:inline-flex items-center p-0.5 rounded-xl bg-[#120B1C]/90 border border-rose-200/12">
+              {/* Segmented Polling Toggle (Desktop) */}
+              <div className="hidden lg:inline-flex items-center p-0.5 rounded-xl bg-[#120B1C]/90 border border-rose-200/12">
                 {POLL_OPTIONS.map((opt) => {
                   const selected = pollInterval === opt.value;
                   return (
@@ -762,36 +736,49 @@ export default function App() {
                 })}
               </div>
 
+              {/* Refresh Button */}
               <button
                 type="button"
                 onClick={refreshActiveTab}
                 title="Refresh current view"
-                className="p-2 rounded-xl border border-rose-200/15 bg-[#120B1C] hover:bg-[#1A1028] text-rose-200/80 hover:text-white transition-colors cursor-pointer"
+                aria-label="Refresh telemetry"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-rose-200/15 bg-[#120B1C] hover:bg-[#1A1028] text-rose-200/80 hover:text-white transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
 
-              {/* Run Swarm Tick Primary Button */}
+              {/* Run Swarm Tick (Compact icon pill on mobile, full label on sm+) */}
               <button
                 type="button"
                 onClick={handleRunTick}
                 disabled={tickRunning}
-                className="relative overflow-hidden group inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-purple-500 hover:brightness-110 disabled:opacity-80 text-white text-xs font-semibold shadow-[0_0_24px_rgba(244,63,94,0.34)] transition-all cursor-pointer"
+                aria-label="Run Swarm Tick"
+                className="relative overflow-hidden group inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-purple-500 hover:brightness-110 disabled:opacity-80 text-white text-xs font-semibold shadow-[0_0_24px_rgba(244,63,94,0.34)] transition-all cursor-pointer"
               >
                 {tickRunning ? (
                   <>
                     <span className="w-3.5 h-3.5 rounded-full tick-conic-spinner shrink-0" />
-                    <span>Running...</span>
+                    <span className="hidden sm:inline">Running...</span>
                   </>
                 ) : (
                   <>
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>Run Swarm Tick</span>
+                    <span className="hidden sm:inline">Run Swarm Tick</span>
                   </>
                 )}
               </button>
 
-              {/* Operator Chip + Logout */}
+              {/* Mobile Overflow / Options Sheet Trigger */}
+              <button
+                type="button"
+                onClick={() => setMobileSheetOpen(true)}
+                aria-label="More options"
+                className="lg:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border border-rose-200/15 bg-[#120B1C] text-rose-100 cursor-pointer"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+
+              {/* Operator Chip + Desktop Logout */}
               <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/12 bg-[#120B1C] text-[11px] font-mono text-rose-200/80">
                 <User className="w-3 h-3 text-rose-300" />
                 <span>{authUsername}</span>
@@ -801,17 +788,23 @@ export default function App() {
                 type="button"
                 onClick={() => handleLogout("home")}
                 title="Sign Out"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/15 bg-[#120B1C] hover:border-rose-400/45 hover:bg-rose-500/12 text-rose-200/80 hover:text-rose-200 text-xs font-medium transition-colors cursor-pointer"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200/15 bg-[#120B1C] hover:border-rose-400/45 hover:bg-rose-500/12 text-rose-200/80 hover:text-rose-200 text-xs font-medium transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Logout</span>
+                <span>Logout</span>
               </button>
             </div>
           </header>
         )}
 
-        {/* Active View Content */}
-        <main className={cinemaMode ? "flex-1" : "flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto"}>
+        {/* Active View Content (with safe bottom padding for mobile floating dock) */}
+        <main
+          className={
+            cinemaMode
+              ? "flex-1"
+              : "flex-1 px-3.5 sm:px-4 lg:p-6 pt-4 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto"
+          }
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -903,15 +896,207 @@ export default function App() {
         </main>
       </div>
 
-      {/* Animated Toast Notification Stack */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+      {/* Mobile Floating Bottom Navigation Dock (< lg screens, hidden in Cinema Mode) */}
+      {!cinemaMode && (
+        <nav
+          aria-label="Mobile Navigation"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-rose-200/15 bg-[#090512]/90 backdrop-blur-2xl pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_40px_rgba(7,4,12,0.8)]"
+        >
+          <div className="grid grid-cols-5 max-w-lg mx-auto px-1.5 py-1.5">
+            {MOBILE_DOCK_TABS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavigateTab(item.id)}
+                  className="relative flex flex-col items-center justify-center min-h-[50px] rounded-xl py-1 px-1 cursor-pointer transition-colors"
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="mobileNavIndicator"
+                      transition={{ type: "spring", stiffness: 450, damping: 34 }}
+                      className="absolute inset-x-2 top-0 h-[2px] rounded-full bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_12px_rgba(251,113,133,0.9)]"
+                    />
+                  )}
+                  <Icon
+                    className={`w-4.5 h-4.5 mb-1 transition-colors ${
+                      active ? "text-rose-300" : "text-rose-200/50"
+                    }`}
+                  />
+                  <span
+                    className={`text-[10px] font-mono tracking-tight leading-none ${
+                      active ? "text-rose-50 font-semibold" : "text-rose-200/55"
+                    }`}
+                  >
+                    {item.mobileLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
+      {/* Mobile Compact Menu Bottom Sheet (Programs, Polling, Search, Home, Install, Logout) */}
+      <AnimatePresence>
+        {mobileSheetOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setMobileSheetOpen(false)}
+            className="fixed inset-0 z-50 lg:hidden flex items-end bg-[#07040C]/80 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", stiffness: 360, damping: 34 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full rounded-t-3xl bg-[#120B1C]/98 border-t border-rose-300/25 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-5 shadow-2xl max-h-[85dvh] overflow-y-auto"
+            >
+              <div className="w-10 h-1 rounded-full bg-rose-200/25 mx-auto -mt-1" />
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#07040C]/90 border border-rose-200/20 flex items-center justify-center">
+                    <ButterflyEmblem className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="font-display text-sm font-bold text-rose-50">
+                      PhantomSwarm Controls
+                    </p>
+                    <p className="text-[11px] font-mono text-rose-200/60">
+                      Operator: {authUsername} · {isHealthy ? "API Online" : "Offline"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetOpen(false)}
+                  aria-label="Close options"
+                  className="p-2 rounded-xl text-rose-200/60 hover:text-white cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Navigation & Actions */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleNavigateTab("programs")}
+                  className={`flex items-center gap-2.5 p-3.5 rounded-2xl border text-left text-xs font-medium cursor-pointer ${
+                    activeTab === "programs"
+                      ? "bg-rose-500/15 border-rose-400/45 text-white"
+                      : "bg-[#07040C]/80 border-rose-200/12 text-rose-100"
+                  }`}
+                >
+                  <Layers className="w-4 h-4 text-rose-300 shrink-0" />
+                  <span>Programs Scope</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheetOpen(false);
+                    setPaletteOpen(true);
+                  }}
+                  className="flex items-center gap-2.5 p-3.5 rounded-2xl border bg-[#07040C]/80 border-rose-200/12 text-rose-100 text-left text-xs font-medium cursor-pointer"
+                >
+                  <Search className="w-4 h-4 text-purple-300 shrink-0" />
+                  <span>Quick Search</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSheetOpen(false);
+                    setViewingHome(true);
+                  }}
+                  className="flex items-center gap-2.5 p-3.5 rounded-2xl border bg-[#07040C]/80 border-rose-200/12 text-rose-100 text-left text-xs font-medium cursor-pointer"
+                >
+                  <Home className="w-4 h-4 text-sky-300 shrink-0" />
+                  <span>Home Showcase</span>
+                </button>
+
+                {deferredInstallPrompt ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheetOpen(false);
+                      handleInstallApp();
+                    }}
+                    className="flex items-center gap-2.5 p-3.5 rounded-2xl border bg-gradient-to-r from-rose-500/20 to-purple-500/20 border-rose-300/35 text-rose-100 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-rose-300 shrink-0" />
+                    <span>Install PWA</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleLogout("home")}
+                    className="flex items-center gap-2.5 p-3.5 rounded-2xl border bg-rose-500/10 border-rose-400/30 text-rose-200 text-left text-xs font-medium cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 text-rose-300 shrink-0" />
+                    <span>Sign Out</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Auto-Poll Interval Picker */}
+              <div className="space-y-2">
+                <span className="block text-[10px] font-mono uppercase tracking-wider text-rose-200/55">
+                  Auto-Refresh Telemetry
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {POLL_OPTIONS.map((opt) => {
+                    const selected = pollInterval === opt.value;
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => handlePollChange(opt.value)}
+                        className={`min-h-[42px] rounded-xl text-xs font-mono border transition-colors cursor-pointer ${
+                          selected
+                            ? "bg-rose-500/25 border-rose-400/50 text-white font-semibold"
+                            : "bg-[#07040C]/80 border-rose-200/12 text-rose-200/70"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {deferredInstallPrompt && (
+                <button
+                  type="button"
+                  onClick={() => handleLogout("home")}
+                  className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/12 text-rose-200 text-xs font-semibold cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out ({authUsername})</span>
+                </button>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Responsive Toast Stack (Top-center on Mobile above content, Bottom-right on Desktop) */}
+      <div className="fixed top-16 left-1/2 -translate-x-1/2 lg:translate-x-0 lg:left-auto lg:top-auto lg:bottom-4 lg:right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, x: 40, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 30, scale: 0.96 }}
+              initial={{ opacity: 0, y: -14, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.96 }}
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
               className={`pointer-events-auto rounded-2xl border p-3.5 shadow-2xl backdrop-blur-2xl flex items-start justify-between gap-3 ${
                 toast.type === "error"

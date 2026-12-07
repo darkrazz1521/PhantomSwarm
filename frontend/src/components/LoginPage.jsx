@@ -41,7 +41,7 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
   };
 
   return (
-    <div className="min-h-screen relative flex flex-col items-center justify-center p-4 overflow-hidden text-[#FDF2F8]">
+    <div className="min-h-dvh relative flex flex-col items-center justify-center p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] overflow-x-clip text-[#FDF2F8]">
       <AtmosphericBackdrop />
 
       {/* Back to Home Floating Link */}
@@ -149,7 +149,7 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
                   }}
                   placeholder="admin"
                   disabled={submitting}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
+                  className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-base sm:text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
                 />
               </div>
             </motion.div>
@@ -178,7 +178,7 @@ export default function LoginPage({ onLoginSuccess, onBackHome }) {
                   }}
                   placeholder="••••••••••••"
                   disabled={submitting}
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
+                  className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#07040C]/90 border border-rose-200/15 text-base sm:text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none focus:border-rose-400/60 focus:shadow-[0_0_20px_rgba(244,63,94,0.22)] transition-all disabled:opacity-60"
                 />
                 <button
                   type="button"

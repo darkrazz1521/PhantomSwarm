@@ -12,11 +12,12 @@ const SQUADS_STAGE = [
     accent: "#FB7185",
     glow: "rgba(251, 113, 133, 0.55)",
     textClass: "text-rose-300",
+    dotClass: "bg-rose-400",
     agents: [
-      { name: "Program Watcher", role: "Syncs HackerOne & Bugcrowd scopes" },
-      { name: "Scope Parser", role: "Extracts wildcard & apex boundaries" },
-      { name: "Subdomain Collector", role: "Queries crt.sh & passive DNS logs" },
-      { name: "Asset Deduplicator", role: "Normalizes & persists unique hosts" },
+      { name: "Program Watcher", role: "Syncs bounty scopes & handles" },
+      { name: "Scope Parser", role: "Extracts wildcard domain boundaries" },
+      { name: "Subdomain Collector", role: "Queries crt.sh & passive DNS" },
+      { name: "Asset Deduplicator", role: "Normalizes & saves unique hosts" },
     ],
   },
   {
@@ -27,10 +28,11 @@ const SQUADS_STAGE = [
     accent: "#38BDF8",
     glow: "rgba(56, 189, 248, 0.55)",
     textClass: "text-sky-300",
+    dotClass: "bg-sky-400",
     agents: [
-      { name: "HTTP Metadata Reader", role: "Reads TLS, titles & response codes" },
-      { name: "Tech Fingerprinter", role: "Identifies servers, frameworks & WAFs" },
-      { name: "Archive URL Collector", role: "Harvests historical Wayback endpoints" },
+      { name: "HTTP Metadata Reader", role: "Reads TLS, titles & status codes" },
+      { name: "Tech Fingerprinter", role: "Detects servers, stack & WAFs" },
+      { name: "Archive URL Collector", role: "Mines historical Wayback links" },
       { name: "Change Detector", role: "Flags drift across live captures" },
     ],
   },
@@ -42,11 +44,12 @@ const SQUADS_STAGE = [
     accent: "#C084FC",
     glow: "rgba(192, 132, 252, 0.55)",
     textClass: "text-purple-300",
+    dotClass: "bg-purple-400",
     agents: [
-      { name: "CVE Feed Watcher", role: "Streams high-priority NVD advisories" },
-      { name: "Tech-CVE Matcher", role: "Maps detected software versions to CVEs" },
-      { name: "Security Posture Auditor", role: "Checks CORS, headers & exposure signals" },
-      { name: "False-Positive Killer", role: "Scores signal confidence & drops noise" },
+      { name: "CVE Feed Watcher", role: "Streams prioritized NVD feeds" },
+      { name: "Tech-CVE Matcher", role: "Maps detected stacks to CVEs" },
+      { name: "Security Posture Auditor", role: "Audits CORS & security headers" },
+      { name: "False-Positive Killer", role: "Scores confidence & drops noise" },
     ],
   },
   {
@@ -57,11 +60,12 @@ const SQUADS_STAGE = [
     accent: "#FDA4AF",
     glow: "rgba(253, 164, 175, 0.55)",
     textClass: "text-rose-200",
+    dotClass: "bg-rose-300",
     agents: [
-      { name: "Severity Estimator", role: "Computes deterministic CVSS v3.1 scores" },
-      { name: "Remediation Advisor", role: "Authors actionable developer patches" },
-      { name: "Report Formatter", role: "Compiles HackerOne & Bugcrowd drafts" },
-      { name: "Telegram Dispatcher", role: "Pushes instant high-signal alerts" },
+      { name: "Severity Estimator", role: "Computes CVSS v3.1 base scores" },
+      { name: "Remediation Advisor", role: "Authors concise fix runbooks" },
+      { name: "Report Formatter", role: "Builds HackerOne Markdown drafts" },
+      { name: "Telegram Dispatcher", role: "Pushes verified Telegram alerts" },
     ],
   },
 ];
@@ -75,11 +79,64 @@ const HERO_METRICS = [
   { figure: "24/7", label: "Cloud Autopilot" },
 ];
 
-const ORBIT_SLOTS = [
-  { x: 148, y: 146, cx: 196, cy: 186, align: "middle", tx: 148, ty: 118, sy: 103 },
-  { x: 372, y: 146, cx: 324, cy: 186, align: "middle", tx: 372, ty: 118, sy: 103 },
-  { x: 372, y: 374, cx: 324, cy: 334, align: "middle", tx: 372, ty: 406, sy: 421 },
-  { x: 148, y: 374, cx: 196, cy: 334, align: "middle", tx: 148, ty: 406, sy: 421 },
+// Desktop 800x480 stage: Ring r=136 around (400, 240) spans x=[264..536], leaving 260px clear wings L & R
+const DESKTOP_ORBIT_SLOTS = [
+  {
+    nx: 292,
+    ny: 156,
+    cx: 335,
+    cy: 185,
+    lx: 248,
+    ly: 156,
+    tx: 238,
+    ty: 150,
+    sy: 169,
+    align: "end",
+  },
+  {
+    nx: 508,
+    ny: 156,
+    cx: 465,
+    cy: 185,
+    lx: 552,
+    ly: 156,
+    tx: 562,
+    ty: 150,
+    sy: 169,
+    align: "start",
+  },
+  {
+    nx: 508,
+    ny: 324,
+    cx: 465,
+    cy: 295,
+    lx: 552,
+    ly: 324,
+    tx: 562,
+    ty: 318,
+    sy: 337,
+    align: "start",
+  },
+  {
+    nx: 292,
+    ny: 324,
+    cx: 335,
+    cy: 295,
+    lx: 248,
+    ly: 324,
+    tx: 238,
+    ty: 318,
+    sy: 337,
+    align: "end",
+  },
+];
+
+// Compact 280x280 mobile orbital coordinates (text lives cleanly in hairline list underneath)
+const MOBILE_ORBIT_SLOTS = [
+  { nx: 72, ny: 72, cx: 102, cy: 102 },
+  { nx: 208, ny: 72, cx: 178, cy: 102 },
+  { nx: 208, ny: 208, cx: 178, cy: 178 },
+  { nx: 72, ny: 208, cx: 102, cy: 178 },
 ];
 
 function MagneticMirrorButton({ children, onClick, className = "" }) {
@@ -109,9 +166,8 @@ function MagneticMirrorButton({ children, onClick, className = "" }) {
       animate={{ x: offset.x, y: offset.y }}
       transition={{ type: "spring", stiffness: 260, damping: 18, mass: 0.45 }}
       whileTap={{ scale: 0.97 }}
-      className={`group relative inline-flex items-center gap-2.5 rounded-full p-[1px] overflow-hidden cursor-pointer ${className}`}
+      className={`group relative inline-flex items-center justify-center gap-2.5 rounded-full p-[1px] overflow-hidden cursor-pointer ${className}`}
     >
-      {/* Rotating Liquid Specular Rim */}
       <span
         aria-hidden="true"
         className="orbital-mirror-spin pointer-events-none absolute -inset-[120%] opacity-80 group-hover:opacity-100 transition-opacity"
@@ -120,117 +176,107 @@ function MagneticMirrorButton({ children, onClick, className = "" }) {
             "conic-gradient(from 0deg, transparent 0deg, #FB7185 65deg, #FDA4AF 125deg, #C084FC 205deg, #38BDF8 275deg, transparent 340deg)",
         }}
       />
-      <span className="relative z-10 inline-flex items-center gap-2.5 rounded-full bg-[#0A0512]/90 backdrop-blur-xl px-6 py-3.5 text-sm font-medium text-rose-50 transition-colors group-hover:bg-[#130921]/90">
+      <span className="relative z-10 w-full inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0A0512]/90 backdrop-blur-xl px-6 py-3.5 text-sm font-medium text-rose-50 transition-colors group-hover:bg-[#130921]/90">
         {children}
       </span>
     </motion.button>
   );
 }
 
-function LiquidMirrorHologram({ squad }) {
+function DesktopOrbitalHologram({ squad }) {
   const prefersReduced = useReducedMotion();
+
   return (
-    <div className="relative w-full max-w-[520px] aspect-square mx-auto flex items-center justify-center select-none">
-      {/* Open Velvet Space Ambient Light Bloom (zero bounding border) */}
+    <div className="relative w-full aspect-[800/480] mx-auto flex items-center justify-center select-none">
+      {/* Open Velvet Light Bloom behind ring */}
       <div
-        className="absolute inset-8 rounded-full blur-3xl transition-all duration-700 pointer-events-none"
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[56%] aspect-square rounded-full blur-3xl transition-all duration-700 pointer-events-none"
         style={{
           background: `radial-gradient(circle, ${squad.glow.replace(
             "0.55",
-            "0.22",
-          )} 0%, rgba(192,132,252,0.12) 45%, transparent 74%)`,
+            "0.24",
+          )} 0%, rgba(192,132,252,0.12) 48%, transparent 74%)`,
         }}
       />
 
-      {/* Rotating Outer Conic Specular Ring */}
-      <div
-        className="orbital-mirror-spin absolute inset-[8%] rounded-full pointer-events-none opacity-65"
-        style={{
-          padding: "1px",
-          background: `conic-gradient(from 40deg, transparent 0deg, ${squad.accent} 70deg, rgba(192,132,252,0.5) 140deg, transparent 220deg, rgba(56,189,248,0.4) 300deg, transparent 360deg)`,
-          WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-          WebkitMaskComposite: "xor",
-          maskComposite: "exclude",
-        }}
-      />
-
-      {/* Counter-Rotating Inner Conic Mirror Halo */}
-      <div
-        className="orbital-mirror-spin-reverse absolute inset-[21%] rounded-full pointer-events-none opacity-45"
-        style={{
-          padding: "1px",
-          background:
-            "conic-gradient(from 180deg, transparent 0deg, rgba(253,164,175,0.8) 80deg, transparent 190deg, rgba(192,132,252,0.65) 280deg, transparent 360deg)",
-          WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-          WebkitMaskComposite: "xor",
-          maskComposite: "exclude",
-        }}
-      />
-
-      {/* Spatial SVG Orbital Manifold */}
-      <svg viewBox="0 0 520 520" className="relative z-10 w-full h-full overflow-visible">
+      <svg viewBox="0 0 800 480" className="relative z-10 w-full h-full overflow-visible">
         <defs>
-          <radialGradient id="holoCorePulse" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={squad.accent} stopOpacity="0.4" />
+          <radialGradient id="desktopHoloCore" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor={squad.accent} stopOpacity="0.42" />
             <stop offset="65%" stopColor="#C084FC" stopOpacity="0.1" />
             <stop offset="100%" stopColor="#06030B" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        {/* Faint hairline circular orbital tracks */}
+        {/* Concentric Orbital Tracks centered cleanly at (400, 240) */}
         <circle
-          cx="260"
-          cy="260"
-          r="214"
+          cx="400"
+          cy="240"
+          r="176"
           fill="none"
-          stroke="rgba(255,255,255,0.06)"
+          stroke="rgba(255,255,255,0.05)"
           strokeWidth="1"
           strokeDasharray="3 10"
         />
-        <circle
-          cx="260"
-          cy="260"
-          r="158"
-          fill="none"
-          stroke="rgba(255,255,255,0.08)"
-          strokeWidth="1"
-        />
-        <circle
-          cx="260"
-          cy="260"
-          r="92"
-          fill="none"
-          stroke="rgba(255,255,255,0.06)"
-          strokeWidth="1"
-          strokeDasharray="4 6"
-        />
+        <g
+          style={{
+            transformOrigin: "400px 240px",
+            animation: prefersReduced ? "none" : "specularOrbitSpin 26s linear infinite",
+          }}
+        >
+          <circle
+            cx="400"
+            cy="240"
+            r="136"
+            fill="none"
+            stroke={squad.accent}
+            strokeOpacity="0.34"
+            strokeWidth="1.2"
+            strokeDasharray="52 24 14 28"
+          />
+        </g>
+        <g
+          style={{
+            transformOrigin: "400px 240px",
+            animation: prefersReduced ? "none" : "specularOrbitSpin 34s linear infinite reverse",
+          }}
+        >
+          <circle
+            cx="400"
+            cy="240"
+            r="96"
+            fill="none"
+            stroke="rgba(255,255,255,0.1)"
+            strokeWidth="1"
+            strokeDasharray="4 8"
+          />
+        </g>
 
-        {/* Animated Morphed Core + 4 Real Agents */}
         <AnimatePresence mode="wait">
           <motion.g
             key={squad.id}
-            initial={{ opacity: 0, scale: 0.94 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.04 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            style={{ transformOrigin: "260px 260px" }}
+            exit={{ opacity: 0, scale: 1.03 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            style={{ transformOrigin: "400px 240px" }}
           >
-            {/* Synaptic Bezier Arcs from Center Core to the 4 Orbiting Agents */}
             {squad.agents.map((ag, idx) => {
-              const slot = ORBIT_SLOTS[idx];
-              const d = `M 260 260 Q ${slot.cx} ${slot.cy} ${slot.x} ${slot.y}`;
-              const arcId = `holo-arc-${squad.id}-${idx}`;
+              const s = DESKTOP_ORBIT_SLOTS[idx];
+              const arcId = `desk-holo-arc-${squad.id}-${idx}`;
+              const arcPath = `M 400 240 Q ${s.cx} ${s.cy} ${s.nx} ${s.ny}`;
+
               return (
                 <g key={ag.name}>
+                  {/* Synaptic Bezier Arc from center core to orbiting node */}
                   <path
                     id={arcId}
-                    d={d}
+                    d={arcPath}
                     fill="none"
                     stroke={squad.accent}
-                    strokeOpacity="0.42"
+                    strokeOpacity="0.45"
                     strokeWidth="1.25"
                   />
-                  {/* Traveling photon spark */}
                   {!prefersReduced && (
                     <circle r="2.6" fill="#FDF2F8">
                       <animateMotion
@@ -242,41 +288,46 @@ function LiquidMirrorHologram({ squad }) {
                     </circle>
                   )}
 
-                  {/* Orbit Node Glow Dot */}
+                  {/* Orbit Node Glow */}
+                  <circle cx={s.nx} cy={s.ny} r="11" fill={squad.accent} fillOpacity="0.18" />
                   <circle
-                    cx={slot.x}
-                    cy={slot.y}
-                    r="11"
-                    fill={squad.accent}
-                    fillOpacity="0.16"
-                  />
-                  <circle
-                    cx={slot.x}
-                    cy={slot.y}
+                    cx={s.nx}
+                    cy={s.ny}
                     r="4.2"
                     fill="#FDF2F8"
                     stroke={squad.accent}
                     strokeWidth="2"
                   />
 
-                  {/* Borderless Editorial Label */}
+                  {/* Hairline horizontal leader tick outward into open wing margin */}
+                  <line
+                    x1={s.nx}
+                    y1={s.ny}
+                    x2={s.lx}
+                    y2={s.ly}
+                    stroke={squad.accent}
+                    strokeOpacity="0.35"
+                    strokeWidth="1"
+                  />
+
+                  {/* Uncluttered Open Editorial Labels Outside the Ring */}
                   <text
-                    x={slot.tx}
-                    y={slot.ty}
-                    textAnchor={slot.align}
+                    x={s.tx}
+                    y={s.ty}
+                    textAnchor={s.align}
                     fill="#FDF2F8"
-                    fontSize="12.5"
+                    fontSize="14"
                     fontWeight="600"
                     fontFamily="var(--font-display)"
                   >
                     {ag.name}
                   </text>
                   <text
-                    x={slot.tx}
-                    y={slot.sy}
-                    textAnchor={slot.align}
-                    fill="rgba(253, 242, 248, 0.52)"
-                    fontSize="9.5"
+                    x={s.tx}
+                    y={s.sy}
+                    textAnchor={s.align}
+                    fill="rgba(253, 242, 248, 0.56)"
+                    fontSize="10.5"
                     fontFamily="var(--font-mono)"
                   >
                     {ag.role}
@@ -285,34 +336,34 @@ function LiquidMirrorHologram({ squad }) {
               );
             })}
 
-            {/* Pulsing Central Rose-Orchid Neural Nucleus */}
-            <circle cx="260" cy="260" r="68" fill="url(#holoCorePulse)" />
+            {/* Central Rose-Orchid Nucleus */}
+            <circle cx="400" cy="240" r="68" fill="url(#desktopHoloCore)" />
             <circle
-              cx="260"
-              cy="260"
-              r="34"
-              fill="rgba(6, 3, 11, 0.85)"
+              cx="400"
+              cy="240"
+              r="42"
+              fill="rgba(6, 3, 11, 0.88)"
               stroke={squad.accent}
-              strokeOpacity="0.5"
-              strokeWidth="1.2"
+              strokeOpacity="0.55"
+              strokeWidth="1.25"
             />
             <text
-              x="260"
-              y="256"
+              x="400"
+              y="234"
               textAnchor="middle"
               fill={squad.accent}
-              fontSize="11"
+              fontSize="10.5"
               fontFamily="var(--font-mono)"
               letterSpacing="2"
             >
               SQUAD {squad.index}
             </text>
             <text
-              x="260"
-              y="273"
+              x="400"
+              y="253"
               textAnchor="middle"
               fill="#FDF2F8"
-              fontSize="12"
+              fontSize="12.5"
               fontWeight="600"
               fontFamily="var(--font-display)"
             >
@@ -321,6 +372,158 @@ function LiquidMirrorHologram({ squad }) {
           </motion.g>
         </AnimatePresence>
       </svg>
+    </div>
+  );
+}
+
+function MobileOrbitalCompact({ squad }) {
+  const prefersReduced = useReducedMotion();
+
+  return (
+    <div className="space-y-6">
+      {/* Centered Compact Orbital Ring (max-w-[280px]) */}
+      <div className="relative w-full max-w-[280px] aspect-square mx-auto flex items-center justify-center select-none">
+        <div
+          className="absolute inset-4 rounded-full blur-2xl pointer-events-none"
+          style={{
+            background: `radial-gradient(circle, ${squad.glow.replace(
+              "0.55",
+              "0.22",
+            )} 0%, rgba(192,132,252,0.12) 55%, transparent 78%)`,
+          }}
+        />
+        <svg viewBox="0 0 280 280" className="relative z-10 w-full h-full">
+          <circle
+            cx="140"
+            cy="140"
+            r="122"
+            fill="none"
+            stroke="rgba(255,255,255,0.06)"
+            strokeWidth="1"
+            strokeDasharray="3 8"
+          />
+          <g
+            style={{
+              transformOrigin: "140px 140px",
+              animation: prefersReduced ? "none" : "specularOrbitSpin 24s linear infinite",
+            }}
+          >
+            <circle
+              cx="140"
+              cy="140"
+              r="96"
+              fill="none"
+              stroke={squad.accent}
+              strokeOpacity="0.4"
+              strokeWidth="1.2"
+              strokeDasharray="38 18 10 20"
+            />
+          </g>
+
+          <AnimatePresence mode="wait">
+            <motion.g
+              key={squad.id}
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.04 }}
+              transition={{ duration: 0.25 }}
+              style={{ transformOrigin: "140px 140px" }}
+            >
+              {squad.agents.map((ag, idx) => {
+                const s = MOBILE_ORBIT_SLOTS[idx];
+                const arcId = `mob-holo-${squad.id}-${idx}`;
+                return (
+                  <g key={ag.name}>
+                    <path
+                      id={arcId}
+                      d={`M 140 140 Q ${s.cx} ${s.cy} ${s.nx} ${s.ny}`}
+                      fill="none"
+                      stroke={squad.accent}
+                      strokeOpacity="0.45"
+                      strokeWidth="1.2"
+                    />
+                    {!prefersReduced && (
+                      <circle r="2.2" fill="#FDF2F8">
+                        <animateMotion dur={`${2.2 + idx * 0.3}s`} repeatCount="indefinite">
+                          <mpath href={`#${arcId}`} />
+                        </animateMotion>
+                      </circle>
+                    )}
+                    <circle cx={s.nx} cy={s.ny} r="10" fill={squad.accent} fillOpacity="0.18" />
+                    <circle
+                      cx={s.nx}
+                      cy={s.ny}
+                      r="4"
+                      fill="#FDF2F8"
+                      stroke={squad.accent}
+                      strokeWidth="1.8"
+                    />
+                  </g>
+                );
+              })}
+
+              <circle
+                cx="140"
+                cy="140"
+                r="38"
+                fill="rgba(6,3,11,0.9)"
+                stroke={squad.accent}
+                strokeOpacity="0.55"
+                strokeWidth="1.2"
+              />
+              <text
+                x="140"
+                y="135"
+                textAnchor="middle"
+                fill={squad.accent}
+                fontSize="9.5"
+                fontFamily="var(--font-mono)"
+                letterSpacing="1.5"
+              >
+                SQUAD {squad.index}
+              </text>
+              <text
+                x="140"
+                y="151"
+                textAnchor="middle"
+                fill="#FDF2F8"
+                fontSize="11"
+                fontWeight="600"
+                fontFamily="var(--font-display)"
+              >
+                {squad.title}
+              </text>
+            </motion.g>
+          </AnimatePresence>
+        </svg>
+      </div>
+
+      {/* Crisp Hairline 4-Agent List Underneath (100% readable on 360px+) */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={`list-${squad.id}`}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.2 }}
+          className="border-t border-white/[0.08] divide-y divide-white/[0.07]"
+        >
+          {squad.agents.map((ag) => (
+            <div key={ag.name} className="py-3.5 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <span className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${squad.dotClass}`} />
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-semibold text-rose-50">{ag.name}</p>
+                  <p className="text-xs font-mono text-rose-100/55 mt-0.5">{ag.role}</p>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono text-rose-200/40 shrink-0 pt-1">
+                {squad.index}
+              </span>
+            </div>
+          ))}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }
@@ -337,7 +540,6 @@ export default function HomePage({
   const [activeSquadIdx, setActiveSquadIdx] = useState(0);
   const [isHoveringStage, setIsHoveringStage] = useState(false);
 
-  // Auto-cycle active squad every 6s when user is not hovering/interacting
   useEffect(() => {
     if (isHoveringStage) return undefined;
     const id = setInterval(() => {
@@ -355,18 +557,18 @@ export default function HomePage({
   };
 
   return (
-    <div className="min-h-screen relative bg-[#06030B] text-[#FDF2F8] overflow-x-hidden selection:bg-rose-500/30">
+    <div className="min-h-dvh relative bg-[#06030B] text-[#FDF2F8] overflow-x-clip selection:bg-rose-500/30">
       {/* Subtle Ambient Velvet Glows */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div
-          className="aurora-rose absolute -top-48 left-1/4 w-[680px] h-[680px] rounded-full blur-3xl opacity-70"
+          className="aurora-rose absolute -top-48 left-1/4 w-[520px] sm:w-[680px] h-[520px] sm:h-[680px] rounded-full blur-3xl opacity-70"
           style={{
             background:
               "radial-gradient(circle, rgba(244,63,94,0.12) 0%, rgba(192,132,252,0.05) 45%, transparent 72%)",
           }}
         />
         <div
-          className="aurora-morpho absolute bottom-[-220px] right-1/5 w-[640px] h-[640px] rounded-full blur-3xl opacity-60"
+          className="aurora-morpho absolute bottom-[-220px] right-1/5 w-[480px] sm:w-[640px] h-[480px] sm:h-[640px] rounded-full blur-3xl opacity-60"
           style={{
             background:
               "radial-gradient(circle, rgba(56,189,248,0.08) 0%, rgba(251,113,133,0.06) 45%, transparent 72%)",
@@ -374,23 +576,23 @@ export default function HomePage({
         />
       </div>
 
-      {/* 2. Ultra-Minimal Floating Navbar */}
-      <header className="sticky top-0 z-40 backdrop-blur-md bg-[#06030B]/40 border-b border-white/[0.05]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
-          {/* Left: Wordmark + Glowing Rose-Pearl Pulse Dot (Zero Box) */}
-          <div className="flex items-center gap-2.5">
-            <span className="relative flex h-2 w-2">
+      {/* Ultra-Minimal Floating Navbar */}
+      <header className="sticky top-0 z-40 backdrop-blur-md bg-[#06030B]/45 border-b border-white/[0.05] pt-[env(safe-area-inset-top)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+          {/* Left: Wordmark + Glowing Rose-Pearl Pulse Dot (zero wrapping) */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="relative flex h-2 w-2 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-300 opacity-70" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-300 shadow-[0_0_12px_#FDA4AF]" />
             </span>
-            <span className="font-display font-bold tracking-[-0.03em] text-base sm:text-lg text-rose-50">
+            <span className="font-display font-bold tracking-[-0.03em] text-base sm:text-lg text-rose-50 whitespace-nowrap">
               PhantomSwarm
             </span>
           </div>
 
-          {/* Center/Right: Minimal Status + Optional Install + Single Luminous Pill CTA */}
-          <div className="flex items-center gap-5 sm:gap-7">
-            <span className="hidden sm:inline-flex items-center gap-2 text-xs font-mono text-rose-100/70 tracking-tight">
+          {/* Right: Live status on sm+, Optional Install, Single Liquid-Mirror Pill CTA */}
+          <div className="flex items-center gap-4 sm:gap-7 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-2 text-xs font-mono text-rose-100/70 tracking-tight whitespace-nowrap">
               <span
                 className={`text-[10px] ${
                   isOnline ? "text-emerald-400" : "text-amber-300"
@@ -398,26 +600,24 @@ export default function HomePage({
               >
                 ●
               </span>
-              <span>
-                {isOnline ? "Online · 16 Agents" : "Standby · Syncing"}
-              </span>
+              <span>{isOnline ? "Online · 16 Agents" : "Standby · Syncing"}</span>
             </span>
 
             {canInstall && (
               <button
                 type="button"
                 onClick={onInstallApp}
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-rose-200/75 hover:text-white transition-colors cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-rose-200/75 hover:text-white transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-rose-300" />
-                <span className="hidden sm:inline">Install App</span>
+                <span>Install App</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={handlePrimaryAction}
-              className="group relative inline-flex items-center gap-2 rounded-full p-[1px] overflow-hidden cursor-pointer"
+              className="group relative inline-flex items-center gap-2 rounded-full p-[1px] overflow-hidden cursor-pointer whitespace-nowrap"
             >
               <span
                 aria-hidden="true"
@@ -436,31 +636,27 @@ export default function HomePage({
         </div>
       </header>
 
-      {/* 3. Sculptural Full-Screen Hero (min-h-[92vh]) */}
-      <section className="relative z-10 min-h-[92vh] flex flex-col justify-between">
-        {/* Seamless 60fps Bioluminescent Parametric Particle Canvas */}
+      {/* Sculptural Full-Screen Hero */}
+      <section className="relative z-10 min-h-[calc(100dvh-4rem)] lg:min-h-[92dvh] flex flex-col justify-between">
         <ChrysalisCanvas className="absolute inset-0 w-full h-full" />
 
-        {/* Soft gradient vignette on left edge so headline stays crystal sharp on any screen */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-full lg:w-[58%] bg-gradient-to-r from-[#06030B] via-[#06030B]/70 to-transparent"
+          className="pointer-events-none absolute inset-y-0 left-0 w-full lg:w-[60%] bg-gradient-to-r from-[#06030B] via-[#06030B]/70 to-transparent"
         />
 
-        {/* Hero Copy Overlay */}
-        <div className="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 pt-20 sm:pt-28 pb-16 flex-1 flex items-center">
-          <div className="max-w-2xl space-y-8">
+        <div className="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-24 pb-12 flex-1 flex items-center">
+          <div className="max-w-2xl w-full space-y-6 sm:space-y-8">
             <motion.p
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="text-[11px] font-mono uppercase tracking-[0.26em] text-rose-300/85"
+              className="text-[11px] font-mono uppercase tracking-[0.22em] sm:tracking-[0.26em] text-rose-300/85"
             >
               Chrysalis Passive Reconnaissance OS
             </motion.p>
 
-            {/* Staggered Masked Headline */}
-            <h1 className="font-display text-5xl sm:text-7xl font-bold tracking-[-0.04em] leading-[0.98] text-rose-50">
+            <h1 className="font-display text-[33px] sm:text-6xl lg:text-7xl font-bold tracking-[-0.04em] leading-[1.02] text-rose-50">
               <span className="block overflow-hidden pb-1">
                 <motion.span
                   initial={{ y: "105%", opacity: 0 }}
@@ -487,7 +683,7 @@ export default function HomePage({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="text-base sm:text-lg text-rose-100/70 max-w-xl leading-relaxed"
+              className="text-sm sm:text-lg text-rose-100/75 max-w-xl leading-relaxed"
             >
               Sixteen synchronized intelligence agents mapping bug bounty scopes, fingerprinting
               live infrastructure, and drafting verifiable advisories 24/7.
@@ -497,36 +693,57 @@ export default function HomePage({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.38, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-wrap items-center gap-6 pt-1"
+              className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 pt-1"
             >
-              <MagneticMirrorButton onClick={handlePrimaryAction}>
-                <span>
-                  {isAuthenticated ? "Launch Neural Brain" : "Launch Neural Brain"}
-                </span>
+              <MagneticMirrorButton
+                onClick={handlePrimaryAction}
+                className="w-full sm:w-auto"
+              >
+                <span>Launch Neural Brain</span>
                 <ArrowRight className="w-4 h-4 text-rose-300 group-hover:translate-x-0.5 transition-transform" />
               </MagneticMirrorButton>
 
-              <button
-                type="button"
-                onClick={scrollToArchitecture}
-                className="inline-flex items-center gap-2 text-sm text-rose-100/75 hover:text-white border-b border-white/25 hover:border-rose-300 pb-1 transition-colors cursor-pointer"
-              >
-                <span>Explore Architecture</span>
-                <ArrowDown className="w-3.5 h-3.5 text-rose-300" />
-              </button>
+              <div className="flex items-center justify-between sm:justify-start gap-4">
+                <button
+                  type="button"
+                  onClick={scrollToArchitecture}
+                  className="inline-flex items-center gap-2 text-sm text-rose-100/75 hover:text-white border-b border-white/25 hover:border-rose-300 pb-1 transition-colors cursor-pointer"
+                >
+                  <span>Explore Architecture</span>
+                  <ArrowDown className="w-3.5 h-3.5 text-rose-300" />
+                </button>
+
+                {canInstall && (
+                  <button
+                    type="button"
+                    onClick={onInstallApp}
+                    className="sm:hidden inline-flex items-center gap-1.5 text-xs font-mono text-rose-200 border-b border-rose-300/35 pb-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-rose-300" />
+                    <span>Install App</span>
+                  </button>
+                )}
+              </div>
             </motion.div>
           </div>
         </div>
 
         {/* Bottom Hero Hairline Telemetry Strip (ZERO BOXES) */}
-        <div className="relative z-10 border-t border-white/[0.08] bg-[#06030B]/45 backdrop-blur-sm">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 sm:divide-x divide-white/[0.07]">
-            {HERO_METRICS.map((metric) => (
-              <div key={metric.label} className="py-5 sm:px-6 first:pl-0 last:pr-0">
-                <div className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-rose-50 tabular-nums">
+        <div className="relative z-10 border-t border-white/[0.08] bg-[#06030B]/50 backdrop-blur-sm">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-2 lg:grid-cols-4">
+            {HERO_METRICS.map((metric, idx) => (
+              <div
+                key={metric.label}
+                className={`py-4 sm:py-5 border-white/[0.07] ${
+                  idx % 2 === 0 ? "pr-4 border-r" : "pl-4 sm:pl-6 lg:border-r"
+                } ${idx < 2 ? "border-b lg:border-b-0" : ""} ${
+                  idx === 3 ? "lg:border-r-0" : ""
+                } ${idx > 0 && idx < 3 ? "lg:px-6" : ""}`}
+              >
+                <div className="font-mono text-xl sm:text-3xl font-semibold tracking-tight text-rose-50 tabular-nums">
                   {metric.figure}
                 </div>
-                <div className="text-xs font-mono uppercase tracking-[0.16em] text-rose-200/55 mt-1">
+                <div className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.14em] text-rose-200/55 mt-1">
                   {metric.label}
                 </div>
               </div>
@@ -535,14 +752,14 @@ export default function HomePage({
         </div>
       </section>
 
-      {/* 4. Borderless Interactive 4-Squad Stage (NO 2x2 Grid / ZERO Boxes) */}
+      {/* Borderless Interactive 4-Squad Stage */}
       <section
         id="squad-architecture"
         onMouseEnter={() => setIsHoveringStage(true)}
         onMouseLeave={() => setIsHoveringStage(false)}
-        className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 py-24 sm:py-32"
+        className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 py-16 sm:py-24 lg:py-32"
       >
-        <div className="mb-14 sm:mb-20 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+        <div className="mb-10 sm:mb-16 flex flex-col sm:flex-row sm:items-end justify-between gap-5">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.24em] text-rose-300/80">
               Swarm Architecture
@@ -552,14 +769,48 @@ export default function HomePage({
             </h2>
           </div>
           <p className="text-sm text-rose-100/60 max-w-md leading-relaxed">
-            Hover or select any squad below to inspect its orbital modules and trace real-time
-            coordination across the autonomous pipeline.
+            Inspect each squad to trace how continuous OSINT flows from discovery to structured
+            bug bounty reports.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
-          {/* Left Column: Hairline Editorial Index */}
-          <div className="lg:col-span-6 border-t border-white/[0.07]">
+        {/* Mobile/Tablet View (< lg): Horizontal Scrollable Pills + Compact Ring + Hairline List */}
+        <div className="lg:hidden space-y-8">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 border-b border-white/[0.07]">
+            {SQUADS_STAGE.map((squad, idx) => {
+              const isActive = idx === activeSquadIdx;
+              return (
+                <button
+                  key={squad.id}
+                  type="button"
+                  onClick={() => setActiveSquadIdx(idx)}
+                  className={`relative shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs font-mono transition-colors cursor-pointer ${
+                    isActive ? "text-rose-50 font-semibold" : "text-rose-200/45"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobileSquadUnderline"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full"
+                      style={{ background: squad.accent }}
+                    />
+                  )}
+                  <span className={isActive ? squad.textClass : ""}>{squad.index}</span>
+                  <span>{squad.title}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="text-sm text-rose-100/70 leading-relaxed">{activeSquad.tagline}</p>
+
+          <MobileOrbitalCompact squad={activeSquad} />
+        </div>
+
+        {/* Desktop View (lg:): 2-Column Editorial Index + Open Floating Ring with Outer Wing Labels */}
+        <div className="hidden lg:grid lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-5 border-t border-white/[0.07]">
             {SQUADS_STAGE.map((squad, idx) => {
               const isActive = idx === activeSquadIdx;
               return (
@@ -575,9 +826,8 @@ export default function HomePage({
                       setActiveSquadIdx(idx);
                     }
                   }}
-                  className="relative pl-6 py-7 sm:py-8 border-b border-white/[0.07] cursor-pointer outline-none group"
+                  className="relative pl-6 py-7 border-b border-white/[0.07] cursor-pointer outline-none group"
                 >
-                  {/* Animated Vertical Left Light Beam */}
                   {isActive && (
                     <motion.span
                       layoutId="activeSquadBeam"
@@ -591,7 +841,7 @@ export default function HomePage({
                   )}
 
                   <div className="flex items-baseline justify-between gap-4">
-                    <div className="flex items-baseline gap-4 sm:gap-6">
+                    <div className="flex items-baseline gap-5">
                       <span
                         className={`font-mono text-xs tracking-widest transition-colors duration-300 ${
                           isActive ? squad.textClass : "text-rose-200/35"
@@ -600,7 +850,7 @@ export default function HomePage({
                         {squad.index}
                       </span>
                       <h3
-                        className={`font-display text-2xl sm:text-3xl font-semibold tracking-tight transition-colors duration-300 ${
+                        className={`font-display text-2xl xl:text-3xl font-semibold tracking-tight transition-colors duration-300 ${
                           isActive
                             ? "text-rose-50"
                             : "text-rose-100/45 group-hover:text-rose-100/75"
@@ -628,7 +878,7 @@ export default function HomePage({
                         transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                         className="overflow-hidden"
                       >
-                        <p className="text-sm text-rose-100/70 pt-3 pl-9 sm:pl-11 max-w-lg leading-relaxed">
+                        <p className="text-sm text-rose-100/70 pt-3 pl-10 max-w-md leading-relaxed">
                           {squad.tagline}
                         </p>
                       </motion.div>
@@ -639,16 +889,14 @@ export default function HomePage({
             })}
           </div>
 
-          {/* Right Column: Sticky Open-Space Rotating Liquid-Mirror Hologram */}
-          <div className="lg:col-span-6 lg:sticky lg:top-24">
-            <LiquidMirrorHologram squad={activeSquad} />
+          <div className="lg:col-span-7 lg:sticky lg:top-24">
+            <DesktopOrbitalHologram squad={activeSquad} />
           </div>
         </div>
       </section>
 
-      {/* 5. Open Kinetic Neural Stream & Minimal Closing CTA */}
-      <section className="relative z-10 border-t border-white/[0.06] pt-10 pb-24">
-        {/* Full-bleed horizontal infinite marquee strip with left/right fade masks */}
+      {/* Open Kinetic Neural Stream & Minimal Closing CTA */}
+      <section className="relative z-10 border-t border-white/[0.06] pt-8 pb-20 sm:pb-24">
         <div
           className="neural-marquee-wrapper overflow-hidden py-5 border-b border-white/[0.06]"
           style={{
@@ -663,7 +911,7 @@ export default function HomePage({
               <div key={dup} className="flex items-center shrink-0">
                 {PIPELINE_STREAM.map((agentName, idx) => (
                   <div key={`${dup}-${agentName}-${idx}`} className="flex items-center">
-                    <span className="font-mono text-xs sm:text-sm tracking-wide text-rose-100/70 whitespace-nowrap px-5">
+                    <span className="font-mono text-xs sm:text-sm tracking-wide text-rose-100/70 whitespace-nowrap px-4 sm:px-5">
                       {agentName}
                     </span>
                     <span
@@ -677,12 +925,10 @@ export default function HomePage({
           </div>
         </div>
 
-        {/* Centered Closing Horizon Callout */}
-        <div className="relative max-w-4xl mx-auto px-5 sm:px-8 pt-24 pb-8 text-center">
-          {/* Rising Rose-Violet Horizon Bloom */}
+        <div className="relative max-w-4xl mx-auto px-5 sm:px-8 pt-20 sm:pt-24 pb-8 text-center">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 w-[560px] h-[260px] rounded-full blur-3xl opacity-55"
+            className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 w-[340px] sm:w-[560px] h-[220px] sm:h-[260px] rounded-full blur-3xl opacity-55"
             style={{
               background:
                 "radial-gradient(ellipse at bottom, rgba(244,63,94,0.28) 0%, rgba(192,132,252,0.16) 45%, transparent 75%)",
@@ -696,7 +942,7 @@ export default function HomePage({
             Ready when every scope changes.
           </h2>
           <div className="relative z-10 flex justify-center">
-            <MagneticMirrorButton onClick={handlePrimaryAction}>
+            <MagneticMirrorButton onClick={handlePrimaryAction} className="w-full sm:w-auto">
               <span>
                 {isAuthenticated ? "Return to Mission Control" : "Enter Mission Control"}
               </span>
@@ -706,9 +952,8 @@ export default function HomePage({
         </div>
       </section>
 
-      {/* Minimal Hairline Footer */}
-      <footer className="relative z-10 border-t border-white/[0.07]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-rose-200/45">
+      <footer className="relative z-10 border-t border-white/[0.07] pb-[env(safe-area-inset-bottom)]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] font-mono text-rose-200/45 text-center sm:text-left">
           <span>PhantomSwarm · Passive Recon Engine</span>
           <span>100% Read-Only Telemetry · Zero Intrusion</span>
         </div>

@@ -12,7 +12,8 @@
     background-color: #07040c;
     color: #fdf2f8;
     font-family: var(--font-sans);
-    overflow-x: hidden;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
@@ -21,6 +22,15 @@
   .font-display {
     font-family: var(--font-display);
   }
+}
+
+/* Horizontal scrollable strip without visible scrollbars */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Faint velvet obsidian dot-grid backdrop */

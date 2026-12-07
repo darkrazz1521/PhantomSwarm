@@ -18,21 +18,16 @@ function buildManifold(count = 390) {
     const r =
       Math.exp(Math.cos(t)) - 2 * Math.cos(4 * t) + Math.pow(sinHalf, 5);
 
-    // Subtle harmonic radial jitter for luminous cloud volume
-    const jitterAngle = (i * 1.6180339887) * Math.PI * 2;
+    const jitterAngle = i * 1.6180339887 * Math.PI * 2;
     const jitterR = ((i % 7) - 3) * 0.032;
 
-    // Parametric butterfly orientation upright (swap/orient cleanly)
     const rawX = Math.sin(t) * r + Math.cos(jitterAngle) * jitterR;
     const rawY = -Math.cos(t) * r + Math.sin(jitterAngle) * jitterR;
 
-    // Normalize roughly into [-1, 1] scale (max r ~ 4.1)
     const nx = rawX / 3.85;
     const ny = rawY / 3.85 - 0.04;
-    // Curve wings gently back in 3D + depth thickness
     const nz = -Math.abs(nx) * 0.36 + (((i % 11) - 5) / 5) * 0.11;
 
-    // Color blend: center = Sakura/Rose, mid = Orchid, outer tips = Morpho Blue shimmer
     const dist = Math.min(1, Math.hypot(nx, ny));
     let colorIdx = 0;
     if (dist > 0.72 && i % 3 === 0) colorIdx = 3;
@@ -48,13 +43,12 @@ function buildManifold(count = 390) {
       oy: 0,
       vx: 0,
       vy: 0,
-      size: 1.0 + (i % 5) * 0.35,
+      size: 1.0 + (i % 5) * 0.34,
       color: PALETTE[colorIdx],
       phase: (i * 0.37) % (Math.PI * 2),
     });
   }
 
-  // Ambient peripheral spores
   for (let i = manifoldCount; i < count; i++) {
     const angle = (i * 2.39996) % (Math.PI * 2);
     const rad = 0.35 + ((i * 17) % 100) / 100;
@@ -70,14 +64,15 @@ function buildManifold(count = 390) {
       oy: 0,
       vx: 0,
       vy: 0,
-      size: 0.75 + (i % 4) * 0.32,
+      size: 0.75 + (i % 4) * 0.3,
       color: PALETTE[i % PALETTE.length],
       phase: (i * 0.53) % (Math.PI * 2),
     });
   }
 
-  // Precompute delicate nearby synaptic filaments on manifold particles once (O(N^2) only at init)
+  // Precompute nearest-neighbor synaptic filaments once per manifold
   const edges = [];
+  const distCutoff = count < 220 ? 0.048 : 0.022;
   for (let i = 0; i < manifoldCount; i++) {
     const a = particles[i];
     let links = 0;
@@ -87,7 +82,7 @@ function buildManifold(count = 390) {
       const dy = a.ny - b.ny;
       const dz = a.nz - b.nz;
       const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 < 0.022 && d2 > 0.0012) {
+      if (d2 < distCutoff && d2 > 0.0012) {
         edges.push([i, j]);
         links += 1;
         if (links >= 2) break;
@@ -95,10 +90,10 @@ function buildManifold(count = 390) {
     }
   }
 
-  // Active photon sparks gliding along synaptic threads
-  const photons = Array.from({ length: 16 }, (_, idx) => ({
+  const photonCount = count < 220 ? 8 : 16;
+  const photons = Array.from({ length: photonCount }, (_, idx) => ({
     edgeIdx: edges.length ? (idx * 13) % edges.length : 0,
-    progress: (idx * 0.0625) % 1,
+    progress: (idx * 0.08) % 1,
     speed: 0.35 + (idx % 4) * 0.14,
   }));
 
@@ -121,8 +116,9 @@ export default function ChrysalisCanvas({ className = "" }) {
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
-    const { particles, edges, photons } = buildManifold(390);
-    const projected = new Array(particles.length);
+    let isMobileMode = typeof window !== "undefined" && window.innerWidth < 768;
+    let manifold = buildManifold(isMobileMode ? 172 : 390);
+    let projected = new Array(manifold.particles.length);
 
     let width = 0;
     let height = 0;
@@ -132,7 +128,6 @@ export default function ChrysalisCanvas({ className = "" }) {
     let lastTs = performance.now();
     let elapsed = 0;
 
-    // Smoothed pointer state
     const pointer = {
       x: -9999,
       y: -9999,
@@ -147,6 +142,13 @@ export default function ChrysalisCanvas({ className = "" }) {
       const rect = container.getBoundingClientRect();
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
+      const nextMobile = width < 768;
+      if (nextMobile !== isMobileMode) {
+        isMobileMode = nextMobile;
+        manifold = buildManifold(isMobileMode ? 172 : 390);
+        projected = new Array(manifold.particles.length);
+      }
+
       dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
@@ -170,41 +172,55 @@ export default function ChrysalisCanvas({ className = "" }) {
     );
     io.observe(container);
 
-    const onPointerMove = (e) => {
+    const updateInteraction = (clientX, clientY) => {
       const rect = container.getBoundingClientRect();
-      pointer.x = e.clientX - rect.left;
-      pointer.y = e.clientY - rect.top;
-      pointer.targetNormX = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
-      pointer.targetNormY = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+      pointer.x = clientX - rect.left;
+      pointer.y = clientY - rect.top;
+      pointer.targetNormX = ((clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+      pointer.targetNormY = ((clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
       pointer.active =
         pointer.x >= 0 && pointer.x <= rect.width && pointer.y >= 0 && pointer.y <= rect.height;
     };
 
-    const onPointerLeave = () => {
+    const onPointerMove = (e) => {
+      updateInteraction(e.clientX, e.clientY);
+    };
+
+    const onTouchMove = (e) => {
+      if (e.touches && e.touches[0]) {
+        updateInteraction(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+
+    const clearInteraction = () => {
       pointer.active = false;
       pointer.targetNormX = 0;
       pointer.targetNormY = 0;
     };
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
-    container.addEventListener("pointerleave", onPointerLeave, { passive: true });
+    window.addEventListener("touchstart", onTouchMove, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", clearInteraction, { passive: true });
+    container.addEventListener("pointerleave", clearInteraction, { passive: true });
 
     const drawFrame = (dt) => {
       elapsed += dt;
 
-      // Damped pointer parallax
       pointer.normX += (pointer.targetNormX - pointer.normX) * 0.06;
       pointer.normY += (pointer.targetNormY - pointer.normY) * 0.06;
 
       ctx.clearRect(0, 0, width, height);
 
-      // Place manifold to the right on desktop so left editorial headline breathes cleanly
+      const { particles, edges, photons } = manifold;
       const desktop = width >= 1024;
+      const mobile = width < 768;
       const cx = width * (desktop ? 0.69 : 0.5);
-      const cy = height * (desktop ? 0.47 : 0.52);
-      const scale = Math.min(width * (desktop ? 0.41 : 0.62), height * 0.52);
+      const cy = height * (desktop ? 0.47 : 0.44);
+      const scale = Math.min(width * (desktop ? 0.41 : 0.54), height * (mobile ? 0.36 : 0.5));
+      // Softer manifold intensity on mobile so centered typography remains razor legible
+      const globalOpacityScale = mobile ? 0.56 : 1;
 
-      // Gentle 3D rotation + wing-breathing wave
       const rotY = Math.sin(elapsed * 0.28) * 0.34 + pointer.normX * 0.26;
       const rotX = -0.14 + Math.cos(elapsed * 0.22) * 0.08 + pointer.normY * 0.16;
       const rotZ = Math.sin(elapsed * 0.19) * 0.07;
@@ -216,22 +232,19 @@ export default function ChrysalisCanvas({ className = "" }) {
       const cosZ = Math.cos(rotZ);
       const sinZ = Math.sin(rotZ);
 
-      // Subtle atmospheric center bloom behind the particle manifold
       const bloomGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, scale * 1.15);
-      bloomGrad.addColorStop(0, "rgba(244, 63, 94, 0.14)");
-      bloomGrad.addColorStop(0.42, "rgba(192, 132, 252, 0.08)");
-      bloomGrad.addColorStop(0.76, "rgba(56, 189, 248, 0.035)");
+      bloomGrad.addColorStop(0, `rgba(244, 63, 94, ${(0.14 * globalOpacityScale).toFixed(3)})`);
+      bloomGrad.addColorStop(0.42, `rgba(192, 132, 252, ${(0.08 * globalOpacityScale).toFixed(3)})`);
+      bloomGrad.addColorStop(0.76, `rgba(56, 189, 248, ${(0.035 * globalOpacityScale).toFixed(3)})`);
       bloomGrad.addColorStop(1, "rgba(7, 4, 12, 0)");
       ctx.fillStyle = bloomGrad;
       ctx.beginPath();
       ctx.arc(cx, cy, scale * 1.15, 0, Math.PI * 2);
       ctx.fill();
 
-      // 1. Project 3D manifold coordinates -> 2D screen + apply pointer swirl springs
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
-        // Organic wing-breathing oscillation along |nx|
         const wingFlex = p.isManifold
           ? Math.sin(elapsed * 1.25 - Math.abs(p.nx) * 1.8) * Math.abs(p.nx) * 0.22
           : Math.sin(elapsed * 0.65 + p.phase) * 0.06;
@@ -241,15 +254,10 @@ export default function ChrysalisCanvas({ className = "" }) {
         const y0 = p.ny + driftY;
         const z0 = p.nz + wingFlex;
 
-        // Z-rotation
         const xz = x0 * cosZ - y0 * sinZ;
         const yz = x0 * sinZ + y0 * cosZ;
-
-        // Y-rotation
         const xy = xz * cosY - z0 * sinY;
         const zy = xz * sinY + z0 * cosY;
-
-        // X-rotation
         const yx = yz * cosX - zy * sinX;
         const zx = yz * sinX + zy * cosX;
 
@@ -257,22 +265,19 @@ export default function ChrysalisCanvas({ className = "" }) {
         const baseScreenX = cx + xy * scale * depth;
         const baseScreenY = cy + yx * scale * depth;
 
-        // Interactive cursor attraction & swirl spring
         if (!prefersReduced) {
           if (pointer.active) {
             const dx = pointer.x - (baseScreenX + p.ox);
             const dy = pointer.y - (baseScreenY + p.oy);
             const distSq = dx * dx + dy * dy;
-            const radius = 155;
+            const radius = mobile ? 120 : 155;
             if (distSq < radius * radius && distSq > 4) {
               const dist = Math.sqrt(distSq);
               const force = (1 - dist / radius) * 0.82;
-              // Soft swirl + gentle magnetic pull
-              p.vx += (dx / dist * 0.65 - (dy / dist) * 0.95) * force;
-              p.vy += (dy / dist * 0.65 + (dx / dist) * 0.95) * force;
+              p.vx += ((dx / dist) * 0.65 - (dy / dist) * 0.95) * force;
+              p.vy += ((dy / dist) * 0.65 + (dx / dist) * 0.95) * force;
             }
           }
-          // Spring damping back toward manifold position
           p.vx = (p.vx - p.ox * 0.055) * 0.84;
           p.vy = (p.vy - p.oy * 0.055) * 0.84;
           p.ox += p.vx;
@@ -287,7 +292,6 @@ export default function ChrysalisCanvas({ className = "" }) {
         };
       }
 
-      // 2. Render ultra-delicate synaptic filaments
       ctx.lineWidth = 0.8;
       ctx.beginPath();
       for (let e = 0; e < edges.length; e++) {
@@ -301,10 +305,9 @@ export default function ChrysalisCanvas({ className = "" }) {
           ctx.lineTo(b.sx, b.sy);
         }
       }
-      ctx.strokeStyle = "rgba(251, 113, 133, 0.12)";
+      ctx.strokeStyle = `rgba(251, 113, 133, ${(0.12 * globalOpacityScale).toFixed(3)})`;
       ctx.stroke();
 
-      // 3. Render photon sparks traveling along filaments
       if (!prefersReduced && edges.length > 0) {
         for (let k = 0; k < photons.length; k++) {
           const ph = photons[k];
@@ -319,15 +322,14 @@ export default function ChrysalisCanvas({ className = "" }) {
           const px = a.sx + (b.sx - a.sx) * ph.progress;
           const py = a.sy + (b.sy - a.sy) * ph.progress;
 
-          const glowAlpha = Math.sin(ph.progress * Math.PI) * 0.9;
+          const glowAlpha = Math.sin(ph.progress * Math.PI) * 0.9 * globalOpacityScale;
           ctx.fillStyle = `rgba(253, 242, 248, ${glowAlpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(px, py, 1.85, 0, Math.PI * 2);
+          ctx.arc(px, py, 1.8, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // 4. Render 3D-projected luminous particles with depth-shifted iridescent tint
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         const pr = projected[i];
@@ -335,20 +337,21 @@ export default function ChrysalisCanvas({ className = "" }) {
           ? 0.85
           : 0.65 + 0.35 * Math.sin(elapsed * 2.1 + p.phase);
 
-        // Shift depth hue gently between rose-pearl and morpho shimmer
         const depthMix = pr.zNorm;
         const r = Math.round(p.color[0] * (0.72 + 0.28 * depthMix));
         const g = Math.round(p.color[1] * (0.75 + 0.25 * depthMix));
         const b = Math.round(Math.min(255, p.color[2] + (1 - depthMix) * 28));
 
         const alpha =
-          (p.isManifold ? 0.38 + 0.56 * pr.zNorm : 0.18 + 0.28 * pr.zNorm) * pulse;
+          (p.isManifold ? 0.38 + 0.56 * pr.zNorm : 0.18 + 0.28 * pr.zNorm) *
+          pulse *
+          globalOpacityScale;
         const radius = p.size * pr.depth;
 
         if (radius > 1.35) {
           ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.22).toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(pr.sx, pr.sy, radius * 2.6, 0, Math.PI * 2);
+          ctx.arc(pr.sx, pr.sy, radius * 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -378,7 +381,10 @@ export default function ChrysalisCanvas({ className = "" }) {
       ro.disconnect();
       io.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
-      container.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("touchstart", onTouchMove);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", clearInteraction);
+      container.removeEventListener("pointerleave", clearInteraction);
     };
   }, []);
 
