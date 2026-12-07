@@ -1,0 +1,285 @@
+"""Agent 12: Finding triage agent using Groq LLM (or deterministic fallback rules)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+
+from app.agents.base import BaseAgent
+from app.config import Settings
+
+_VALID_PRIORITIES = frozenset({"low", "medium", "high"})
+_STATIC_PREFIXES = ("cdn.", "static.", "assets.", "fonts.", "img.", "media.")
+_SENSITIVE_PREFIXES = ("api.", "auth.", "app.", "admin.", "portal.", "login.", "accounts.")
+_NOISE_HTTP_STATUSES = frozenset({301, 302, 303, 307, 308, 404, 410})
+
+
+def deterministic_triage(finding: dict[str, Any]) -> tuple[bool, str, str]:
+    """Deterministic fallback triage returning (keep, priority, reasoning)."""
+    finding_type = str(finding.get("finding_type") or "").lower()
+    domain = str(finding.get("asset_domain") or "").lower()
+    severity = str(finding.get("severity") or "low").lower()
+    evidence = finding.get("evidence") if isinstance(finding.get("evidence"), dict) else {}
+    http_status = evidence.get("http_status")
+
+    if finding_type == "cve_match":
+        if severity in {"critical", "high"}:
+            return (
+                True,
+                "high",
+                f"Technology stack matches {severity}-severity advisory; verify patched version.",
+            )
+        if severity == "medium":
+            return (
+                True,
+                "medium",
+                "Technology stack matches medium-severity advisory; verify exposure.",
+            )
+        return (
+            False,
+            "low",
+            "Low/unknown severity advisory match dismissed under deterministic noise filter.",
+        )
+
+    if finding_type == "wildcard_cors":
+        if evidence.get("allow_credentials"):
+            return (
+                True,
+                "high",
+                "Wildcard CORS paired with credentials header warrants manual verification.",
+            )
+        if domain.startswith(_STATIC_PREFIXES):
+            return (
+                False,
+                "low",
+                "Wildcard CORS on static/CDN hostname is expected for public assets.",
+            )
+        if domain.startswith(_SENSITIVE_PREFIXES):
+            return (
+                True,
+                "medium",
+                "Wildcard CORS on API/application subdomain should be reviewed for sensitive endpoints.",
+            )
+        return (
+            True,
+            "low",
+            "Wildcard CORS observed without credentials; low-priority review.",
+        )
+
+    if finding_type == "missing_x_frame_options" and evidence.get("csp_has_frame_ancestors"):
+        return (
+            False,
+            "low",
+            "Missing X-Frame-Options is superseded by CSP frame-ancestors directive.",
+        )
+
+    if http_status in _NOISE_HTTP_STATUSES:
+        return (
+            False,
+            "low",
+            f"Missing security header on HTTP {http_status} redirect/not-found response is low value.",
+        )
+
+    return (
+        True,
+        "low",
+        f"Missing security header ({finding_type}) recorded for defensive posture review.",
+    )
+
+
+def _parse_llm_triage_json(raw_content: str) -> tuple[bool, str, str]:
+    """Parse strict JSON triage response from Groq chat completions."""
+    cleaned = raw_content.strip()
+    if cleaned.startswith("```"):
+        lines = [line for line in cleaned.splitlines() if not line.strip().startswith("```")]
+        cleaned = "\n".join(lines).strip()
+
+    payload = json.loads(cleaned)
+    if not isinstance(payload, dict):
+        raise ValueError("LLM response JSON is not an object")
+
+    keep = payload.get("keep")
+    if not isinstance(keep, bool):
+        raise ValueError("LLM response missing boolean 'keep'")
+
+    priority = str(payload.get("priority") or "").strip().lower()
+    if priority not in _VALID_PRIORITIES:
+        raise ValueError(f"LLM response has invalid priority: {priority!r}")
+
+    reasoning = str(payload.get("reasoning") or "").strip()
+    if not reasoning:
+        raise ValueError("LLM response missing non-empty 'reasoning'")
+
+    return keep, priority, reasoning[:500]
+
+
+class FalsePositiveKillerAgent(BaseAgent):
+    """Triages up to 5 raw findings per tick using Groq LLM or deterministic fallback."""
+
+    name = "false_positive_killer"
+    squad = "squad_3"
+
+    def __init__(
+        self,
+        db: Any,
+        settings: Settings | None = None,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        super().__init__(db=db, settings=settings)
+        self._http_client = http_client
+
+    async def _triage_with_llm(
+        self,
+        client: httpx.AsyncClient,
+        finding: dict[str, Any],
+    ) -> tuple[bool, str, str, str]:
+        api_key = self.settings.LLM_API_KEY.strip()
+        prompt_payload = {
+            "asset_domain": finding.get("asset_domain"),
+            "finding_type": finding.get("finding_type"),
+            "title": finding.get("title"),
+            "severity": finding.get("severity"),
+            "evidence": finding.get("evidence"),
+        }
+
+        request_body = {
+            "model": self.settings.LLM_MODEL,
+            "temperature": 0.0,
+            "max_tokens": 200,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a defensive bug bounty triage analyst. Evaluate the passive "
+                        "OSINT finding and respond ONLY with a JSON object matching: "
+                        '{"keep": boolean, "priority": "low"|"medium"|"high", "reasoning": string}.'
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(prompt_payload, separators=(",", ":"), default=str),
+                },
+            ],
+        }
+
+        try:
+            response = await client.post(
+                self.settings.LLM_API_URL,
+                timeout=httpx.Timeout(self.settings.LLM_TIMEOUT_SECONDS),
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=request_body,
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data["choices"][0]["message"]["content"]
+            keep, priority, reasoning = _parse_llm_triage_json(content)
+            return keep, priority, reasoning, "groq"
+        except Exception as exc:
+            self.logger.warning(
+                "Groq LLM triage failed for finding on '%s', using deterministic fallback: %s",
+                finding.get("asset_domain"),
+                exc,
+            )
+            keep, priority, reasoning = deterministic_triage(finding)
+            return keep, priority, f"{reasoning} (deterministic fallback)", "deterministic"
+
+    async def _triage_finding(
+        self,
+        client: httpx.AsyncClient | None,
+        finding: dict[str, Any],
+    ) -> tuple[dict[str, Any], bool, str, str, str]:
+        if client is not None and self.settings.LLM_API_KEY.strip():
+            keep, priority, reasoning, source = await self._triage_with_llm(client, finding)
+        else:
+            keep, priority, reasoning = deterministic_triage(finding)
+            source = "deterministic"
+        return finding, keep, priority, reasoning, source
+
+    async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
+        ctx = context if context is not None else {}
+        limit = max(1, self.settings.MAX_FINDINGS_PER_TICK)
+
+        cursor = (
+            self.db["findings"]
+            .find({"status": "raw"})
+            .sort([("created_at", 1)])
+            .limit(limit)
+        )
+        raw_findings = await cursor.to_list(length=limit)
+
+        if not raw_findings:
+            return {
+                "findings_processed": 0,
+                "triaged": 0,
+                "dismissed": 0,
+                "mode": "groq" if self.settings.LLM_API_KEY.strip() else "deterministic",
+                "summary": "No raw findings queued for triage",
+            }
+
+        use_llm = bool(self.settings.LLM_API_KEY.strip())
+        client: httpx.AsyncClient | None = None
+        owns_client = False
+        if use_llm:
+            client = self._http_client or ctx.get("http_client")
+            owns_client = client is None
+            if owns_client:
+                client = httpx.AsyncClient(
+                    timeout=httpx.Timeout(self.settings.LLM_TIMEOUT_SECONDS),
+                )
+
+        try:
+            decisions = await asyncio.gather(
+                *(self._triage_finding(client, finding) for finding in raw_findings)
+            )
+        finally:
+            if owns_client and client is not None:
+                await client.aclose()
+
+        now = datetime.now(timezone.utc)
+        triaged_count = 0
+        dismissed_count = 0
+        sources_used: set[str] = set()
+
+        for finding, keep, priority, reasoning, source in decisions:
+            new_status = "triaged" if keep else "dismissed"
+            if keep:
+                triaged_count += 1
+            else:
+                dismissed_count += 1
+            sources_used.add(source)
+
+            await self.db["findings"].update_one(
+                {
+                    "asset_domain": finding["asset_domain"],
+                    "dedup_key": finding["dedup_key"],
+                },
+                {
+                    "$set": {
+                        "status": new_status,
+                        "priority": priority,
+                        "llm_reasoning": reasoning,
+                        "triage_source": source,
+                        "triaged_at": now,
+                    }
+                },
+            )
+
+        return {
+            "findings_processed": len(decisions),
+            "triaged": triaged_count,
+            "dismissed": dismissed_count,
+            "mode": "groq" if use_llm else "deterministic",
+            "triage_sources": sorted(sources_used),
+            "summary": (
+                f"Triaged {len(decisions)} raw findings -> "
+                f"{triaged_count} triaged, {dismissed_count} dismissed"
+            ),
+        }

@@ -1,0 +1,148 @@
+"""Async MongoDB connection management and index provisioning."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from pymongo.errors import ConfigurationError
+
+from app.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
+
+_client: AsyncIOMotorClient | None = None
+_db: AsyncIOMotorDatabase | None = None
+
+
+async def connect_db(settings: Settings | None = None) -> AsyncIOMotorDatabase:
+    """Connect to MongoDB Atlas using MONGO_URI and ensure required indexes exist."""
+    global _client, _db
+
+    if _db is not None:
+        return _db
+
+    cfg = settings or get_settings()
+    if not cfg.MONGO_URI or not cfg.MONGO_URI.strip():
+        raise RuntimeError("MONGO_URI is not configured")
+
+    client = AsyncIOMotorClient(
+        cfg.MONGO_URI.strip(),
+        maxPoolSize=10,
+        minPoolSize=1,
+        serverSelectionTimeoutMS=5000,
+        connectTimeoutMS=5000,
+        socketTimeoutMS=15000,
+        retryWrites=True,
+    )
+
+    try:
+        database = client.get_default_database()
+    except ConfigurationError:
+        database = client[cfg.MONGO_DB_NAME]
+
+    await database.command("ping")
+    await ensure_indexes(database)
+
+    _client = client
+    _db = database
+    logger.info("Connected to MongoDB database '%s'", database.name)
+    return _db
+
+
+async def ensure_indexes(db: Any) -> None:
+    """Create required unique and query-performance indexes."""
+    await db["assets"].create_index(
+        [("domain", 1)],
+        unique=True,
+        name="idx_assets_domain_unique",
+    )
+    await db["assets"].create_index(
+        [("is_new", 1)],
+        name="idx_assets_is_new",
+    )
+    await db["assets"].create_index(
+        [("status", 1), ("discovered_at", -1)],
+        name="idx_assets_status_discovered",
+    )
+    await db["agent_logs"].create_index(
+        [("timestamp", -1)],
+        name="idx_agent_logs_timestamp",
+    )
+    await db["programs"].create_index(
+        [("program_id", 1)],
+        unique=True,
+        name="idx_programs_program_id_unique",
+    )
+    await db["scope_domains"].create_index(
+        [("domain", 1)],
+        unique=True,
+        name="idx_scope_domains_domain_unique",
+    )
+    await db["scope_domains"].create_index(
+        [("last_checked_at", 1), ("updated_at", 1)],
+        name="idx_scope_domains_oldest_checked",
+    )
+    await db["cves"].create_index(
+        [("cve_id", 1)],
+        unique=True,
+        name="idx_cves_cve_id_unique",
+    )
+    await db["cves"].create_index(
+        [("published_at", -1)],
+        name="idx_cves_published_at",
+    )
+    await db["findings"].create_index(
+        [("asset_domain", 1), ("dedup_key", 1)],
+        unique=True,
+        name="idx_findings_asset_dedup_unique",
+    )
+    await db["findings"].create_index(
+        [("status", 1), ("created_at", -1)],
+        name="idx_findings_status_created",
+    )
+    await db["findings"].create_index(
+        [("created_at", -1)],
+        name="idx_findings_created_at",
+    )
+    await db["reports"].create_index(
+        [("finding_id", 1)],
+        unique=True,
+        name="idx_reports_finding_id_unique",
+    )
+    await db["reports"].create_index(
+        [("created_at", -1)],
+        name="idx_reports_created_at",
+    )
+    await db["reports"].create_index(
+        [("alerted_at", 1), ("created_at", -1)],
+        name="idx_reports_alerted_at",
+    )
+
+
+def get_db() -> AsyncIOMotorDatabase:
+    """Return the active MongoDB database instance."""
+    if _db is None:
+        raise RuntimeError("Database connection has not been initialized")
+    return _db
+
+
+async def ping_db(db: Any | None = None) -> bool:
+    """Verify database connectivity via MongoDB ping command."""
+    target_db = db if db is not None else _db
+    if target_db is None:
+        return False
+    result = await target_db.command("ping")
+    return bool(result.get("ok"))
+
+
+async def close_db() -> None:
+    """Close the MongoDB client connection cleanly."""
+    global _client, _db
+
+    if _client is not None:
+        _client.close()
+        logger.info("Closed MongoDB connection")
+    _client = None
+    _db = None

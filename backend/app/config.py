@@ -1,0 +1,70 @@
+"""Application configuration powered by pydantic-settings."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+class Settings(BaseSettings):
+    """Runtime settings loaded from environment variables or a local .env file."""
+
+    MONGO_URI: str = ""
+    MONGO_DB_NAME: str = "phantomswarm"
+    CRON_SECRET: str = ""
+
+    HACKERONE_TARGETS_URL: str = (
+        "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/main/data/hackerone_data.json"
+    )
+    BUGCROWD_TARGETS_URL: str = (
+        "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/main/data/bugcrowd_data.json"
+    )
+
+    # Squad 1 settings
+    PROGRAMS_PER_TICK: int = 10
+    DOMAINS_PER_TICK: int = 2
+    HACKERTARGET_TIMEOUT_SECONDS: float = 10.0
+    CRT_SH_TIMEOUT_SECONDS: float = 15.0
+    CRT_SH_RATE_LIMIT_SECONDS: float = 2.0
+    HTTP_TIMEOUT_SECONDS: float = 20.0
+
+    # Squad 2 settings
+    HTTP_PROBE_TIMEOUT_SECONDS: float = 8.0
+    MAX_ASSETS_PER_TICK: int = 5
+    MAX_PROBE_BYTES: int = 102400  # 100 KB
+    ARCHIVE_ASSETS_PER_TICK: int = 2
+    WAYBACK_LIMIT: int = 50
+    WAYBACK_TIMEOUT_SECONDS: float = 5.0
+
+    # Squad 3 settings
+    CVE_FEED_URL: str = "https://api.github.com/advisories?per_page=20&severity=high"
+    CVE_REFRESH_HOURS: int = 6
+    MAX_FINDINGS_PER_TICK: int = 5
+    LLM_API_KEY: str = ""
+    LLM_API_URL: str = "https://api.groq.com/openai/v1/chat/completions"
+    LLM_MODEL: str = "llama-3.1-8b-instant"
+    LLM_TIMEOUT_SECONDS: float = 10.0
+
+    # Squad 4 & Dashboard settings
+    MAX_REPORTS_PER_TICK: int = 5
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
+    TELEGRAM_MIN_SEVERITY: str = "low"
+    CORS_ORIGINS: str = "*"
+
+    LOG_LEVEL: str = "INFO"
+
+    model_config = SettingsConfigDict(
+        env_file=(str(_BACKEND_ENV_FILE), ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return a cached Settings instance."""
+    return Settings()
