@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 import httpx
 from pymongo import UpdateOne
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, ensure_utc
 from app.config import Settings
 
 _SLUG_CLEAN_RE = re.compile(r"[^a-z0-9_-]+")
@@ -62,7 +62,10 @@ def _retry_after_seconds(response: httpx.Response, fallback: float) -> float:
         return max(0.0, float(raw))
     except ValueError:
         try:
-            return max(0.0, (parsedate_to_datetime(raw) - datetime.now(timezone.utc)).total_seconds())
+            parsed_dt = ensure_utc(parsedate_to_datetime(raw))
+            if parsed_dt is None:
+                return fallback
+            return max(0.0, (parsed_dt - datetime.now(timezone.utc)).total_seconds())
         except (TypeError, ValueError, IndexError):
             return fallback
 
@@ -359,7 +362,8 @@ class ProgramWatcherAgent(BaseAgent):
                 unseen_eligible.append(prog)
             else:
                 updated_at, _ = existing_meta[pid]
-                sort_ts = updated_at if isinstance(updated_at, datetime) else epoch
+                normalized_updated = ensure_utc(updated_at)
+                sort_ts = normalized_updated if normalized_updated is not None else epoch
                 if existing_meta[pid][1] != prog["scope_hash"]:
                     changed_eligible.append((sort_ts, prog))
                 else:

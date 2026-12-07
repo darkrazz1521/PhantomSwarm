@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timezone
 from typing import Any
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
@@ -35,6 +36,8 @@ async def connect_db(settings: Settings | None = None) -> AsyncIOMotorDatabase:
         connectTimeoutMS=5000,
         socketTimeoutMS=15000,
         retryWrites=True,
+        tz_aware=True,
+        tzinfo=timezone.utc,
     )
 
     try:

@@ -10,24 +10,14 @@ from typing import Any
 import httpx
 from pymongo import UpdateOne
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, ensure_utc
 from app.config import Settings
 
 DEFAULT_USER_AGENT = "PhantomSwarm/1.0 (passive-osint)"
 _STATE_KEY = "cve_feed_watcher"
 
 
-def _ensure_utc(dt: datetime) -> datetime:
-    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
-
-
-def _parse_iso_datetime(value: Any) -> datetime | None:
-    if isinstance(value, datetime):
-        return _ensure_utc(value)
-    try:
-        return _ensure_utc(datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))) if str(value).strip() else None
-    except (TypeError, ValueError):
-        return None
+_parse_iso_datetime = ensure_utc
 
 
 def _extract_affected_tech(raw: dict[str, Any]) -> list[str]:
@@ -76,14 +66,7 @@ def _extract_cvss(raw: dict[str, Any]) -> tuple[float | None, str | None]:
 
 
 def _parse_kev_date(value: Any, fallback: datetime) -> datetime:
-    text = str(value or "").strip()
-    if not text:
-        return fallback
-    try:
-        dt = datetime.fromisoformat(text)
-        return _ensure_utc(dt)
-    except ValueError:
-        return fallback
+    return ensure_utc(value) or fallback
 
 
 def _kev_affected_tech(item: dict[str, Any]) -> list[str]:

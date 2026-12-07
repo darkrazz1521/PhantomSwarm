@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, ensure_utc
 from app.config import Settings
 
 DEFAULT_USER_AGENT = "PhantomSwarm/1.0 (passive-osint)"
@@ -140,10 +140,11 @@ class ArchiveUrlCollectorAgent(BaseAgent):
         for asset in candidates:
             if not _is_valid_domain(asset.get("domain")):
                 continue
-            if asset.get("archive_status") == "ok" and asset.get("archive_checked_at") and asset["archive_checked_at"] > refresh_cutoff:
+            checked_at = ensure_utc(asset.get("archive_checked_at"))
+            if asset.get("archive_status") == "ok" and checked_at is not None and checked_at > refresh_cutoff:
                 continue
-            retry_at = asset.get("archive_next_retry_at")
-            if retry_at and retry_at > now:
+            retry_at = ensure_utc(asset.get("archive_next_retry_at"))
+            if retry_at is not None and retry_at > now:
                 continue
             claim = await self.db["assets"].update_one(
                 {"domain": asset["domain"], "$or": [{"archive_lease_until": None}, {"archive_lease_until": {"$lt": now}}]},

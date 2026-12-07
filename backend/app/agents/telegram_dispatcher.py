@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, ensure_utc
 from app.config import Settings
 
 _SEVERITY_RANK: dict[str, int] = {
@@ -130,7 +130,8 @@ class TelegramDispatcherAgent(BaseAgent):
                 continue
             if not self.settings.TELEGRAM_ALERT_UNCONFIRMED_CVES and report.get("score_confidence") == "unconfirmed_version":
                 continue
-            retry_at, lease = report.get("alert_next_retry_at"), report.get("alert_lease_until")
+            retry_at = ensure_utc(report.get("alert_next_retry_at"))
+            lease = ensure_utc(report.get("alert_lease_until"))
             if (retry_at is not None and retry_at > now) or (lease is not None and lease >= now):
                 continue
             filt = {"_id": report["_id"]} if "_id" in report else {"finding_id": report["finding_id"]}

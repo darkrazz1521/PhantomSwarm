@@ -40,6 +40,15 @@ def _validate_update_operators(update: dict[str, Any]) -> None:
             seen_paths.append(path_str)
 
 
+def _cmp_values(lhs: Any, rhs: Any) -> tuple[Any, Any]:
+    # MongoDB BSON stores all datetimes as UTC instants regardless of Python tzinfo.
+    if isinstance(lhs, datetime) and isinstance(rhs, datetime):
+        l_utc = lhs.replace(tzinfo=timezone.utc) if lhs.tzinfo is None else lhs.astimezone(timezone.utc)
+        r_utc = rhs.replace(tzinfo=timezone.utc) if rhs.tzinfo is None else rhs.astimezone(timezone.utc)
+        return l_utc, r_utc
+    return lhs, rhs
+
+
 def _match_condition(doc_val: Any, cond: Any) -> bool:
     if isinstance(cond, dict):
         for op, target in cond.items():
@@ -53,16 +62,28 @@ def _match_condition(doc_val: Any, cond: Any) -> bool:
                 if doc_val == target:
                     return False
             elif op == "$lt":
-                if doc_val is None or not doc_val < target:
+                if doc_val is None:
+                    return False
+                lhs, rhs = _cmp_values(doc_val, target)
+                if not lhs < rhs:
                     return False
             elif op == "$lte":
-                if doc_val is None or not doc_val <= target:
+                if doc_val is None:
+                    return False
+                lhs, rhs = _cmp_values(doc_val, target)
+                if not lhs <= rhs:
                     return False
             elif op == "$gt":
-                if doc_val is None or not doc_val > target:
+                if doc_val is None:
+                    return False
+                lhs, rhs = _cmp_values(doc_val, target)
+                if not lhs > rhs:
                     return False
             elif op == "$gte":
-                if doc_val is None or not doc_val >= target:
+                if doc_val is None:
+                    return False
+                lhs, rhs = _cmp_values(doc_val, target)
+                if not lhs >= rhs:
                     return False
             elif op == "$exists":
                 if bool(doc_val is not None) != bool(target):

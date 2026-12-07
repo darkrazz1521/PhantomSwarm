@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.agents.archive_url_collector import ArchiveUrlCollectorAgent
+from app.agents.base import ensure_utc
 from app.agents.change_detector import ChangeDetectorAgent
 from app.agents.http_metadata_reader import HttpMetadataReaderAgent
 from app.agents.tech_fingerprinter import (
@@ -329,3 +330,99 @@ def test_tech_fingerprinter_extracts_versions_and_avoids_header_bleed() -> None:
     assert wp_by_name["WordPress"]["version"] == "6.4.3"
     assert wp_by_name["jQuery"]["version"] == "3.7.1"
     assert Settings(_env_file=None).MAX_ASSETS_PER_TICK == 10
+
+
+def test_ensure_utc_normalizes_naive_aware_and_iso_strings() -> None:
+    assert ensure_utc(None) is None
+    assert ensure_utc("") is None
+    assert ensure_utc("not-a-date") is None
+
+    naive = datetime(2026, 5, 1, 12, 30, 0)
+    assert ensure_utc(naive) == datetime(2026, 5, 1, 12, 30, 0, tzinfo=timezone.utc)
+
+    plus_five = timezone(timedelta(hours=5, minutes=30))
+    aware_non_utc = datetime(2026, 5, 1, 18, 0, 0, tzinfo=plus_five)
+    assert ensure_utc(aware_non_utc) == datetime(2026, 5, 1, 12, 30, 0, tzinfo=timezone.utc)
+
+    assert ensure_utc("2026-05-01T12:30:00Z") == datetime(2026, 5, 1, 12, 30, 0, tzinfo=timezone.utc)
+    assert ensure_utc("2026-05-01T12:30:00") == datetime(2026, 5, 1, 12, 30, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.asyncio
+async def test_change_detector_and_archive_collector_handle_naive_datetimes_without_type_error() -> None:
+    db = FakeMongoDatabase()
+    naive_now = datetime.now(timezone.utc).replace(tzinfo=None)
+    old_naive = naive_now - timedelta(hours=3)
+    recent_naive = naive_now - timedelta(minutes=1)
+    future_naive = naive_now + timedelta(minutes=10)
+
+    await db["assets"].insert_many(
+        [
+            {
+                "domain": "naive-due.example.com",
+                "status": "inspected",
+                "http_status": 200,
+                "title": "New Title",
+                "headers": {},
+                "tech_stack": ["Nginx"],
+                "inspected_at": old_naive,
+                "change_checked_at": old_naive,
+                "change_lease_until": old_naive,
+                "previous_snapshot": {
+                    "http_status": 200,
+                    "title": "Old Title",
+                    "tech_stack": ["nginx"],
+                    "security_headers": {},
+                },
+                "pending_change": {
+                    "signature": "stale",
+                    "count": 1,
+                    "first_seen_at": old_naive,
+                },
+                "archive_status": "ok",
+                "archive_checked_at": recent_naive,
+                "archive_next_retry_at": future_naive,
+            },
+            {
+                "domain": "naive-recent.example.com",
+                "status": "inspected",
+                "http_status": 200,
+                "title": "Stable",
+                "headers": {},
+                "inspected_at": recent_naive,
+                "change_checked_at": recent_naive,
+                "change_lease_until": None,
+                "archive_status": "ok",
+                "archive_checked_at": recent_naive,
+                "previous_snapshot": {"http_status": 200, "title": "Stable", "tech_stack": [], "security_headers": {}},
+            },
+            {
+                "domain": "naive-leased.example.com",
+                "status": "inspected",
+                "http_status": 200,
+                "title": "Leased",
+                "headers": {},
+                "inspected_at": old_naive,
+                "change_checked_at": old_naive,
+                "change_lease_until": future_naive,
+                "archive_next_retry_at": future_naive,
+                "previous_snapshot": {"http_status": 200, "title": "Other", "tech_stack": [], "security_headers": {}},
+            },
+        ]
+    )
+
+    cd_res = await ChangeDetectorAgent(
+        db=db, settings=Settings(CHANGE_CONFIRMATIONS=1, CHANGE_CHECK_INTERVAL_MINUTES=30)
+    ).execute({})
+    assert cd_res["status"] == "success"
+    assert cd_res["details"]["assets_checked"] == 1
+    assert cd_res["details"]["assets_changed"] == 1
+    assert cd_res["details"]["changed_domains"] == ["naive-due.example.com"]
+
+    updated = await db["assets"].find_one({"domain": "naive-due.example.com"})
+    assert updated["change_checked_at"].tzinfo == timezone.utc
+    assert updated["last_change_at"].tzinfo == timezone.utc
+
+    arch_res = await ArchiveUrlCollectorAgent(db=db).execute({})
+    assert arch_res["status"] == "success"
+    assert arch_res["details"]["assets_checked"] == 0

@@ -7,6 +7,8 @@ from typing import Any
 
 from pymongo.errors import BulkWriteError
 
+from app.agents.base import ensure_utc
+
 SEVERITY_RANK: dict[str, int] = {
     "critical": 0,
     "high": 1,
@@ -22,10 +24,8 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def _created_sort_value(value: Any) -> float:
-    if isinstance(value, datetime):
-        dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
-        return dt.timestamp()
-    return _EPOCH.timestamp()
+    dt = ensure_utc(value)
+    return dt.timestamp() if dt is not None else _EPOCH.timestamp()
 
 
 def finding_priority_sort_key(finding: dict[str, Any]) -> tuple[int, float, str, str]:

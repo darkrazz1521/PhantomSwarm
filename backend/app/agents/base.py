@@ -14,6 +14,34 @@ from app.config import Settings, get_settings
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", flags=re.IGNORECASE | re.DOTALL)
 
 
+def ensure_utc(value: Any) -> datetime | None:
+    """Normalize a datetime or ISO-8601 string to an offset-aware UTC datetime."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return (
+            value.replace(tzinfo=timezone.utc)
+            if value.tzinfo is None
+            else value.astimezone(timezone.utc)
+        )
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if text.endswith(("Z", "z")):
+            text = f"{text[:-1]}+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+        return (
+            parsed.replace(tzinfo=timezone.utc)
+            if parsed.tzinfo is None
+            else parsed.astimezone(timezone.utc)
+        )
+    return None
+
+
 def strip_think_blocks(raw_text: str) -> str:
     """Remove inline reasoning `<think>...</think>` blocks if returned by a model."""
     return _THINK_TAG_RE.sub("", str(raw_text or "")).strip()

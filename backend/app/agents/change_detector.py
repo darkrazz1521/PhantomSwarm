@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, ensure_utc
 
 _SECURITY_HEADERS = ("content-security-policy", "strict-transport-security", "x-frame-options", "x-content-type-options", "referrer-policy", "permissions-policy", "access-control-allow-origin", "access-control-allow-credentials")
 
@@ -80,7 +80,9 @@ class ChangeDetectorAgent(BaseAgent):
         candidates = await self.db["assets"].find({"status": "inspected"}).sort([("change_checked_at", 1), ("inspected_at", 1), ("domain", 1)]).to_list(length=limit * 10)
         assets: list[dict[str, Any]] = []
         for asset in candidates:
-            domain, checked_at, lease = str(asset.get("domain") or ""), asset.get("change_checked_at"), asset.get("change_lease_until")
+            domain = str(asset.get("domain") or "")
+            checked_at = ensure_utc(asset.get("change_checked_at"))
+            lease = ensure_utc(asset.get("change_lease_until"))
             if not domain or (domain not in inspected_domains and checked_at is not None and checked_at > due_before) or (lease is not None and lease >= now):
                 continue
             claim = await self.db["assets"].update_one({"domain": domain, "$or": [{"change_lease_until": None}, {"change_lease_until": {"$lt": now}}]}, {"$set": {"change_lease_until": lease_until, "change_lease_acquired_at": now}})
@@ -108,7 +110,8 @@ class ChangeDetectorAgent(BaseAgent):
                     count = int(pending.get("count") or 0) + 1 if pending.get("signature") == signature else 1
                     if count < confirmations:
                         pending_count += 1
-                        fields.update({"has_changes": False, "changes_detected": [], "change_events": [], "pending_change": {"signature": signature, "count": count, "first_seen_at": pending.get("first_seen_at") or now, "events": events}})
+                        first_seen_at = ensure_utc(pending.get("first_seen_at")) or now
+                        fields.update({"has_changes": False, "changes_detected": [], "change_events": [], "pending_change": {"signature": signature, "count": count, "first_seen_at": first_seen_at, "events": events}})
                     else:
                         changed_count += 1
                         changed_domains.append(domain)

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import timezone
 from pathlib import Path
 
 import pytest
 import yaml
 from pymongo.errors import DuplicateKeyError
 
+import app.db as db_module
 from app.config import Settings
 from app.db import connect_db, ensure_indexes
 from tests.fakes import FakeMongoDatabase
@@ -66,3 +68,37 @@ def test_github_cron_workflow_is_valid() -> None:
     assert "secrets.CRON_SECRET" in content
     assert "/api/tick" in content
     assert "X-Cron-Secret" in content
+
+
+@pytest.mark.asyncio
+async def test_connect_db_enables_tz_aware_utc_on_motor_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured_kwargs: dict[str, object] = {}
+
+    class _FakeDb:
+        name = "testdb"
+
+        async def command(self, cmd: str) -> dict[str, int]:
+            return {"ok": 1}
+
+    class _FakeClient:
+        def get_default_database(self) -> _FakeDb:
+            return _FakeDb()
+
+    def _fake_motor(uri: str, **kwargs: object) -> _FakeClient:
+        captured_kwargs.update(kwargs)
+        return _FakeClient()
+
+    async def _noop_indexes(db: object) -> None:
+        return None
+
+    monkeypatch.setattr(db_module, "AsyncIOMotorClient", _fake_motor)
+    monkeypatch.setattr(db_module, "ensure_indexes", _noop_indexes)
+    monkeypatch.setattr(db_module, "_client", None)
+    monkeypatch.setattr(db_module, "_db", None)
+    try:
+        await connect_db(Settings(MONGO_URI="mongodb://localhost:27017/testdb"))
+        assert captured_kwargs["tz_aware"] is True
+        assert captured_kwargs["tzinfo"] is timezone.utc
+    finally:
+        monkeypatch.setattr(db_module, "_client", None)
+        monkeypatch.setattr(db_module, "_db", None)
