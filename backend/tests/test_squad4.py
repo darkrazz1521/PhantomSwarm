@@ -9,10 +9,18 @@ from typing import Any
 import httpx
 import pytest
 
-from app.agents.remediation_advisor import RemediationAdvisorAgent
-from app.agents.report_formatter import ReportFormatterAgent
-from app.agents.severity_estimator import SeverityEstimatorAgent, estimate_cvss
-from app.agents.telegram_dispatcher import TelegramDispatcherAgent
+from app.agents.remediation_advisor import (
+    RemediationAdvisorAgent,
+    _safe_remediation_context,
+    deterministic_remediation,
+)
+from app.agents.report_formatter import ReportFormatterAgent, build_markdown_report
+from app.agents.severity_estimator import (
+    SeverityEstimatorAgent,
+    estimate_cvss,
+    estimate_cvss_details,
+)
+from app.agents.telegram_dispatcher import TelegramDispatcherAgent, format_telegram_alert
 from app.config import Settings
 from tests.fakes import FakeMongoDatabase
 
@@ -78,6 +86,22 @@ async def test_severity_estimator_scores_triaged_findings_with_contextual_boosts
     assert unscored.get("cvss_score") is None
 
 
+def test_severity_estimator_preserves_source_cvss_and_caps_unconfirmed_cves() -> None:
+    confirmed = estimate_cvss_details(
+        {"finding_type": "cve_match", "severity": "high", "asset_domain": "api.example.com", "evidence": {"cve_cvss_score": 9.8, "cve_cvss_vector": "CVSS:3.1/AV:N"}}
+    )
+    assert confirmed[:4] == (9.8, "critical", "high", "CVSS:3.1/AV:N")
+    assert confirmed[4:] == ("source_advisory_cvss", "confirmed")
+
+    unconfirmed = estimate_cvss_details(
+        {"finding_type": "cve_match", "severity": "critical", "evidence": {"cve_cvss_score": 9.8, "requires_manual_version_validation": True}},
+        unconfirmed_cve_cap=6.4,
+    )
+    assert unconfirmed[0] == 6.4
+    assert unconfirmed[1:3] == ("medium", "medium")
+    assert unconfirmed[-1] == "unconfirmed_version"
+
+
 @pytest.mark.asyncio
 async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
     db = FakeMongoDatabase()
@@ -111,7 +135,7 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
     )
 
     # 1. Deterministic mode for first finding (MAX_REPORTS_PER_TICK=1)
-    det_settings = Settings(LLM_API_KEY="", MAX_REPORTS_PER_TICK=1)
+    det_settings = Settings(LLM_API_KEY="", MAX_REMEDIATION_FINDINGS_PER_TICK=1)
     res_det = await RemediationAdvisorAgent(db=db, settings=det_settings).execute({})
     assert res_det["status"] == "success"
     assert res_det["details"]["findings_remediated"] == 1
@@ -131,7 +155,7 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
             json={"choices": [{"message": {"content": "1. Upgrade Next.js to >= 15.1.2."}}]},
         )
 
-    llm_settings = Settings(LLM_API_KEY="groq-secret", MAX_REPORTS_PER_TICK=5)
+    llm_settings = Settings(LLM_API_KEY="groq-secret", MAX_REMEDIATION_FINDINGS_PER_TICK=5)
     async with httpx.AsyncClient(transport=httpx.MockTransport(groq_handler)) as client:
         res_llm = await RemediationAdvisorAgent(
             db=db,
@@ -147,6 +171,18 @@ async def test_remediation_advisor_deterministic_and_groq_modes() -> None:
     assert groq_calls[0]["reasoning_format"] == "hidden"
     f2 = await db["findings"].find_one({"asset_domain": "web.example.com"})
     assert "Upgrade Next.js" in f2["remediation"]
+
+
+def test_remediation_advisor_redacts_prompt_context_and_handles_new_posture_type() -> None:
+    safe = _safe_remediation_context(
+        {"Authorization": "Bearer never-send", "detail": "token=hidden", "nested": {"set-cookie": "secret", "ok": "value"}},
+        100,
+    )
+    assert "Authorization" not in safe
+    assert safe["detail"] == "[REDACTED]"
+    assert "set-cookie" not in safe["nested"]
+    advice = deterministic_remediation({"finding_type": "missing_x_content_type_options"})
+    assert "nosniff" in advice
 
 
 @pytest.mark.asyncio
@@ -200,6 +236,23 @@ async def test_report_formatter_generates_markdown_and_deduplicates_by_finding_i
     assert await db["reports"].count_documents({}) == 1
     rep_after = await db["reports"].find_one({"finding_id": rep["finding_id"]})
     assert rep_after["status"] == "reviewed"
+
+
+def test_report_formatter_sanitizes_markdown_and_labels_unconfirmed_scores() -> None:
+    markdown = build_markdown_report(
+        {
+            "title": "Injected\n# heading", "asset_domain": "api.example.com", "program_id": "test",
+            "finding_type": "cve_match", "severity": "high", "cvss_score": 6.4,
+            "score_method": "source_advisory_cvss", "score_confidence": "unconfirmed_version",
+            "llm_reasoning": "token=never-share", "remediation": "1. Verify first.",
+            "evidence": {"authorization": "secret", "note": "```unsafe```", "token": "hidden"},
+        }
+    )
+    assert "\n# heading" not in markdown
+    assert "Source advisory CVSS v3.1 score" in markdown
+    assert "Pre-submission gate" in markdown
+    assert "authorization" not in markdown.lower()
+    assert "unsafe```" not in markdown
 
 
 @pytest.mark.asyncio
@@ -274,3 +327,12 @@ async def test_telegram_dispatcher_skips_when_unconfigured_and_filters_by_min_se
     high_rep = await db["reports"].find_one({"finding_id": "f-high"})
     assert low_rep["alerted_at"] is None
     assert high_rep["alerted_at"] is not None
+
+
+def test_telegram_alert_formatting_escapes_html_and_limits_size() -> None:
+    message = format_telegram_alert(
+        {"severity": "high", "title": "<b>unsafe</b>\nnext", "asset_domain": "a.example.com", "program_id": "p", "priority": "high"},
+        max_chars=256,
+    )
+    assert "&lt;b&gt;unsafe&lt;/b&gt; next" in message
+    assert len(message) <= 256

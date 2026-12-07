@@ -3,12 +3,33 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import re
 from datetime import datetime, timezone
 from typing import Any
 
 from pymongo import UpdateOne
 
 from app.agents.base import BaseAgent
+
+_REPORT_SCHEMA_VERSION = "2"
+_SENSITIVE_KEYS = frozenset({"authorization", "cookie", "set_cookie", "token", "secret", "password", "api_key", "apikey"})
+_SECRET_VALUE_RE = re.compile(r"(?i)(token|secret|password|api[_-]?key)\s*[=:]\s*[^\s,;]+")
+
+
+def _plain(value: Any, limit: int = 1_500) -> str:
+    """Prevent untrusted values from altering Markdown structure."""
+    return " ".join(str(value or "").replace("`", "'").replace("\r", " ").replace("\n", " ").split())[:limit]
+
+
+def _safe_evidence(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(key)[:100]: _safe_evidence(item) for key, item in value.items() if str(key).lower().replace("-", "_") not in _SENSITIVE_KEYS}
+    if isinstance(value, list):
+        return [_safe_evidence(item) for item in value[:50]]
+    if isinstance(value, str):
+        return _SECRET_VALUE_RE.sub("[REDACTED]", value)[:2_000]
+    return value
 
 
 def _verification_checklist(finding: dict[str, Any]) -> list[str]:
@@ -36,20 +57,33 @@ def _verification_checklist(finding: dict[str, Any]) -> list[str]:
     ]
 
 
-def build_markdown_report(finding: dict[str, Any]) -> str:
+def build_markdown_report(finding: dict[str, Any], max_evidence_chars: int = 16_000) -> str:
     """Render a structured HackerOne/Bugcrowd-compatible Markdown report draft."""
-    title = finding.get("title") or "Security Finding"
-    domain = finding.get("asset_domain") or "unknown"
-    program_id = finding.get("program_id") or "unspecified"
-    finding_type = finding.get("finding_type") or "unknown"
+    title = _plain(finding.get("title") or "Security Finding")
+    domain = _plain(finding.get("asset_domain") or "unknown", 253)
+    program_id = _plain(finding.get("program_id") or "unspecified", 256)
+    finding_type = _plain(finding.get("finding_type") or "unknown", 100)
     severity = str(finding.get("severity") or "low").upper()
     cvss_score = finding.get("cvss_score", 0.0)
     cvss_vector = finding.get("cvss_vector") or "N/A"
     priority = str(finding.get("priority") or "low").upper()
-    reasoning = finding.get("llm_reasoning") or "Triaged via PhantomSwarm pipeline."
-    remediation = finding.get("remediation") or "Apply vendor hardening guidance."
-    evidence = finding.get("evidence") or {}
+    reasoning = _plain(finding.get("llm_reasoning") or "Triaged via PhantomSwarm pipeline.")
+    remediation = str(finding.get("remediation") or "Apply vendor hardening guidance.").replace("\r", "")[:3_000]
+    evidence = _safe_evidence(finding.get("evidence") or {})
     evidence_json = json.dumps(evidence, indent=2, default=str)
+    evidence_json = evidence_json.replace("`", "\\u0060")
+    if len(evidence_json) > max(256, max_evidence_chars):
+        evidence_json = json.dumps(
+            {
+                "note": "Evidence omitted from this report draft because it exceeded the configured display limit.",
+                "evidence_sha256": hashlib.sha256(evidence_json.encode()).hexdigest(),
+            },
+            indent=2,
+        )
+    score_method = _plain(finding.get("score_method") or "heuristic")
+    score_confidence = _plain(finding.get("score_confidence") or "estimated")
+    score_label = "Source advisory CVSS v3.1 score" if score_method == "source_advisory_cvss" else "Estimated risk score (CVSS-style)"
+    verification_note = "\n> **Pre-submission gate:** The affected version is not confirmed. Validate it before submitting this report.\n" if score_confidence == "unconfirmed_version" else ""
     checklist = "\n".join(_verification_checklist(finding))
 
     return (
@@ -58,6 +92,7 @@ def build_markdown_report(finding: dict[str, Any]) -> str:
         f"Passive reconnaissance and triage identified a **{severity}** ({finding_type}) issue "
         f"on `{domain}` (Program: `{program_id}`).\n\n"
         f"**Triage Assessment:** {reasoning}\n\n"
+        f"{verification_note}\n"
         f"## Affected Asset\n"
         f"- **Domain:** `{domain}`\n"
         f"- **Program:** `{program_id}`\n"
@@ -66,8 +101,9 @@ def build_markdown_report(finding: dict[str, Any]) -> str:
         f"```json\n{evidence_json}\n```\n\n"
         f"## Impact / Severity\n"
         f"- **Severity:** {severity}\n"
-        f"- **CVSS v3.1 Base Score:** {cvss_score}\n"
+        f"- **{score_label}:** {cvss_score}\n"
         f"- **CVSS Vector:** `{cvss_vector}`\n"
+        f"- **Score Confidence:** {score_confidence}\n"
         f"- **Triage Priority:** {priority}\n\n"
         f"## Manual Verification Checklist\n"
         f"{checklist}\n\n"
@@ -109,7 +145,7 @@ class ReportFormatterAgent(BaseAgent):
 
         now = datetime.now(timezone.utc)
         ops: list[UpdateOne] = []
-        processed_filters: list[dict[str, Any]] = []
+        processed_filters: list[tuple[dict[str, Any], str]] = []
 
         for finding in findings:
             finding_id = (
@@ -117,7 +153,10 @@ class ReportFormatterAgent(BaseAgent):
                 if "_id" in finding
                 else f"{finding['asset_domain']}:{finding['dedup_key']}"
             )
-            markdown_report = build_markdown_report(finding)
+            markdown_report = build_markdown_report(
+                finding, self.settings.MAX_REPORT_EVIDENCE_CHARS
+            )
+            report_hash = hashlib.sha256(markdown_report.encode()).hexdigest()
 
             ops.append(
                 UpdateOne(
@@ -131,9 +170,14 @@ class ReportFormatterAgent(BaseAgent):
                             "title": finding.get("title", ""),
                             "severity": str(finding.get("severity") or "low").lower(),
                             "cvss_score": finding["cvss_score"],
+                            "cvss_vector": finding.get("cvss_vector"),
                             "priority": str(finding.get("priority") or "low").lower(),
+                            "score_method": finding.get("score_method") or "heuristic",
+                            "score_confidence": finding.get("score_confidence") or "estimated",
                             "remediation": finding["remediation"],
                             "markdown_report": markdown_report,
+                            "report_content_hash": report_hash,
+                            "report_schema_version": _REPORT_SCHEMA_VERSION,
                             "updated_at": now,
                         },
                         "$setOnInsert": {
@@ -145,20 +189,21 @@ class ReportFormatterAgent(BaseAgent):
                     upsert=True,
                 )
             )
-            processed_filters.append(
+            processed_filters.append((
                 {"_id": finding["_id"]}
                 if "_id" in finding
                 else {
                     "asset_domain": finding["asset_domain"],
                     "dedup_key": finding["dedup_key"],
-                }
-            )
+                },
+                report_hash,
+            ))
 
         bulk_res = await self.db["reports"].bulk_write(ops, ordered=False)
-        for filt in processed_filters:
+        for filt, report_hash in processed_filters:
             await self.db["findings"].update_one(
-                filt,
-                {"$set": {"report_generated_at": now}},
+                {**filt, "status": "triaged", "cvss_score": {"$ne": None}, "remediation": {"$ne": None}, "report_generated_at": None},
+                {"$set": {"report_generated_at": now, "report_content_hash": report_hash, "updated_at": now}},
             )
 
         return {

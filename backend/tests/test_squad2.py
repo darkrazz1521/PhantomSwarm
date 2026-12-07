@@ -11,7 +11,11 @@ import pytest
 from app.agents.archive_url_collector import ArchiveUrlCollectorAgent
 from app.agents.change_detector import ChangeDetectorAgent
 from app.agents.http_metadata_reader import HttpMetadataReaderAgent
-from app.agents.tech_fingerprinter import TechFingerprinterAgent, fingerprint_asset_metadata
+from app.agents.tech_fingerprinter import (
+    TechFingerprinterAgent,
+    fingerprint_asset_metadata,
+    fingerprint_details,
+)
 from app.config import Settings
 from tests.fakes import FakeMongoDatabase
 
@@ -130,6 +134,14 @@ async def test_tech_fingerprinter_detects_supported_technologies() -> None:
     assert res["details"]["assets_fingerprinted"] == 1
     doc = (await db["assets"].find({"domain": "app.example.com"}).to_list(1))[0]
     assert doc["tech_stack"] == ["Cloudflare", "Express"]
+    assert doc["fingerprint_status"] == "ok"
+    assert doc["fingerprint_rules_version"] == "2"
+
+    details = fingerprint_details({"server": "nginx/1.25.4", "cf-ray": "edge"})
+    assert {item["name"] for item in details} == {"Cloudflare", "Nginx"}
+    nginx = next(item for item in details if item["name"] == "Nginx")
+    assert nginx["version"] == "1.25.4"
+    assert nginx["category"] == "application"
 
 
 @pytest.mark.asyncio
@@ -182,6 +194,41 @@ async def test_archive_url_collector_queries_up_to_2_and_parses_cdx() -> None:
 
 
 @pytest.mark.asyncio
+async def test_archive_url_collector_redacts_secrets_and_obeys_refresh_and_retry_schedule() -> None:
+    db = FakeMongoDatabase()
+    now = datetime.now(timezone.utc)
+    await db["assets"].insert_many(
+        [
+            {"domain": "fresh.example.com", "status": "inspected", "inspected_at": now, "archive_status": "ok", "archive_checked_at": now},
+            {"domain": "retry-later.example.com", "status": "inspected", "inspected_at": now, "archive_next_retry_at": now + timedelta(hours=1)},
+            {"domain": "archive.example.com", "status": "inspected", "inspected_at": now - timedelta(days=8)},
+        ]
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "archive.example.com" in str(request.url)
+        return httpx.Response(200, json=[
+            ["original"],
+            ["https://archive.example.com/reset?token=super-secret&next=home"],
+            ["ftp://archive.example.com/not-web"],
+            ["https://unrelated.example.net/outside"],
+        ])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await ArchiveUrlCollectorAgent(
+            db=db,
+            settings=Settings(ARCHIVE_ASSETS_PER_TICK=3, WAYBACK_MAX_RETRIES=0),
+            http_client=client,
+        ).execute({})
+
+    assert result["details"]["assets_checked"] == 1
+    doc = (await db["assets"].find({"domain": "archive.example.com"}).to_list(1))[0]
+    assert doc["archived_urls_count"] == 1
+    assert doc["archived_sample_paths"] == ["/reset?token=%5Bredacted%5D&next=home"]
+    assert doc["archive_lease_until"] is None
+
+
+@pytest.mark.asyncio
 async def test_change_detector_initializes_snapshot_and_flags_changes() -> None:
     db = FakeMongoDatabase()
     await db["assets"].insert_many(
@@ -225,4 +272,33 @@ async def test_change_detector_initializes_snapshot_and_flags_changes() -> None:
     assert drifted["has_changes"] is True
     assert len(drifted["changes_detected"]) == 2
     assert drifted["previous_snapshot"]["http_status"] == 403
-    assert drifted["previous_snapshot"]["tech_stack"] == ["Cloudflare", "Nginx"]
+    assert drifted["previous_snapshot"]["tech_stack"] == ["cloudflare", "nginx"]
+
+
+@pytest.mark.asyncio
+async def test_change_detector_tracks_structured_drift_and_debounces_when_configured() -> None:
+    db = FakeMongoDatabase()
+    now = datetime.now(timezone.utc)
+    await db["assets"].insert_one(
+        {
+            "domain": "app.example.com", "status": "inspected", "http_status": 200,
+            "title": "New portal", "final_url": "https://app.example.com/login?token=hidden",
+            "headers": {"strict-transport-security": "max-age=1"}, "tech_stack": ["Nginx"],
+            "previous_snapshot": {"http_status": 200, "title": "Old portal", "final_url": "https://app.example.com/", "tech_stack": ["nginx"], "security_headers": {}},
+            "inspected_at": now,
+        }
+    )
+    settings = Settings(CHANGE_CONFIRMATIONS=2, CHANGE_CHECK_INTERVAL_MINUTES=1)
+    first = await ChangeDetectorAgent(db=db, settings=settings).execute({"inspected_domains": ["app.example.com"]})
+    assert first["details"]["changes_pending_confirmation"] == 1
+    interim = (await db["assets"].find({"domain": "app.example.com"}).to_list(1))[0]
+    assert interim["has_changes"] is False
+    assert interim["previous_snapshot"]["title"] == "Old portal"
+
+    second = await ChangeDetectorAgent(db=db, settings=settings).execute({"inspected_domains": ["app.example.com"]})
+    assert second["details"]["assets_changed"] == 1
+    updated = (await db["assets"].find({"domain": "app.example.com"}).to_list(1))[0]
+    assert updated["has_changes"] is True
+    assert {event["field"] for event in updated["change_events"]} >= {"title", "final_url", "security_headers"}
+    assert updated["previous_snapshot"]["final_url"] == "https://app.example.com/login"
+    assert len(updated["change_history"]) == 1

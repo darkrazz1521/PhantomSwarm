@@ -173,11 +173,22 @@ class TechFingerprinterAgent(BaseAgent):
             metadata_hash = _metadata_hash(asset)
             if asset.get("metadata_hash") == metadata_hash and asset.get("fingerprint_rules_version") == FINGERPRINT_RULES_VERSION:
                 continue
-            details = fingerprint_details(
-                headers=asset.get("headers"),
-                meta_tags=asset.get("meta_tags"),
-                body_excerpt=asset.get("body_excerpt"),
+            has_metadata = bool(
+                asset.get("headers") or asset.get("meta_tags") or asset.get("body_excerpt")
             )
+            try:
+                details = fingerprint_details(
+                    headers=asset.get("headers"),
+                    meta_tags=asset.get("meta_tags"),
+                    body_excerpt=asset.get("body_excerpt"),
+                )
+                fingerprint_status = "ok" if details else ("no_match" if has_metadata else "no_metadata")
+                fingerprint_error = None
+            except (TypeError, ValueError) as exc:
+                # A malformed historical document must not abort a whole batch.
+                details = []
+                fingerprint_status = "error"
+                fingerprint_error = str(exc)[:300]
             tech_stack = [item["name"] for item in details]
             fingerprinted_count += 1
             if tech_stack:
@@ -191,7 +202,8 @@ class TechFingerprinterAgent(BaseAgent):
                         "tech_fingerprints": details,
                         "metadata_hash": metadata_hash,
                         "fingerprint_rules_version": FINGERPRINT_RULES_VERSION,
-                        "fingerprint_status": "ok" if details else "no_match",
+                        "fingerprint_status": fingerprint_status,
+                        "fingerprint_error": fingerprint_error,
                         "tech_fingerprinted_at": now,
                         "updated_at": now,
                     }

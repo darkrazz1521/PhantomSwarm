@@ -30,6 +30,31 @@ Each `/api/tick` executes Squad 1 -> Squad 2 -> Squad 3 -> Squad 4 (all 16 agent
 15. **Report Formatter (`app/agents/report_formatter.py`)**: Formats scored + remediated triaged findings into structured HackerOne/Bugcrowd Markdown drafts and upserts into `reports` (deduplicated by `finding_id`).
 16. **Telegram Dispatcher (`app/agents/telegram_dispatcher.py`)**: Sends formatted alerts for unalerted reports meeting `TELEGRAM_MIN_SEVERITY` via Telegram Bot API and stamps `alerted_at` (skips cleanly if unconfigured).
 
+### Current Hardened Workflow (Agents 1–16)
+
+The pipeline is passive-only. It uses active `asset_scopes` as the ownership source of truth, so a shared asset can be processed and reported for each eligible program without losing scope context.
+
+| Agent | Workflow responsibility |
+| --- | --- |
+| 1. Program Watcher | Downloads public program feeds with bounded retries, ETag/state tracking, size limits, eligibility metadata, and deactivates removed program scopes. |
+| 2. Scope Parser | Canonicalizes in-scope roots/wildcards, respects exclusions and path-only entries, and stores program-scoped domain ownership. |
+| 3. Subdomain Collector | Passively merges HackerTarget and crt.sh results with rate limits, retry/backoff, response bounds, and source attribution. |
+| 4. Asset Deduplicator | Validates, deduplicates, and observes assets while retaining all program owners in `asset_scopes`. |
+| 5. HTTP Metadata Reader | Performs DNS-safe, bounded HTTPS-first metadata collection with restricted redirects, secret/header redaction, and retryable failures. |
+| 6. Tech Fingerprinter | Produces versioned, evidence-bearing technology fingerprints; distinguishes edge/CDN signals from application signals. |
+| 7. Archive URL Collector | Collects validated Wayback paths with sensitive query redaction, response limits, retries, refresh windows, and per-asset leases. |
+| 8. Change Detector | Compares canonical snapshots of status, route, title, technology, and security headers; supports confirmation thresholds and change history. |
+| 9. CVE Feed Watcher | Syncs bounded GitHub advisories with ETags, pagination, retry/rate-limit handling, CVSS/CWE/version-range metadata, and withdrawn-advisory state. |
+| 10. Tech CVE Matcher | Correlates only eligible application fingerprints, checks version ranges, prevents unsafe package partial matches, and dismisses raw findings for withdrawn advisories. |
+| 11. Security Posture Auditor | Audits successful HTTPS metadata, avoids duplicate CSP/XFO findings, prioritizes credentialed CORS, maps findings to active owners, and closes resolved raw posture findings. |
+| 12. False Positive Killer | Applies deterministic or Groq triage with prompt-data redaction, bounded concurrent retries, fallback audit markers, and race-safe updates. |
+| 13. Severity Estimator | Preserves source advisory CVSS when available, uses documented heuristic scores otherwise, and caps unconfirmed version matches until verified. |
+| 14. Remediation Advisor | Generates deterministic or Groq remediation with redacted context, retries/fallbacks, evidence-aware verification steps, and race-safe writes. |
+| 15. Report Formatter | Creates sanitized Markdown drafts with bounded/redacted evidence, score provenance/confidence, content hashes, and report schema versioning. |
+| 16. Telegram Dispatcher | Sends only eligible draft reports through leased, retryable Telegram delivery; stores message IDs/errors and suppresses unconfirmed CVEs by default. |
+
+The key tunables are in `backend/app/config.py`. Every agent records an `agent_logs` result through `BaseAgent`; scheduled queues use bounded batch sizes and database indexes.
+
 ## API Endpoints
 
 - `GET /api/health` & `HEAD /api/health` — Public healthchecks (`GET` returns JSON `{"status": "ok", "db": "connected"}`; `HEAD` returns `200`/`503` for UptimeRobot).

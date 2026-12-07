@@ -22,6 +22,21 @@ def _match_condition(doc_val: Any, cond: Any) -> bool:
             elif op == "$ne":
                 if doc_val == target:
                     return False
+            elif op == "$lt":
+                if doc_val is None or not doc_val < target:
+                    return False
+            elif op == "$lte":
+                if doc_val is None or not doc_val <= target:
+                    return False
+            elif op == "$gt":
+                if doc_val is None or not doc_val > target:
+                    return False
+            elif op == "$gte":
+                if doc_val is None or not doc_val >= target:
+                    return False
+            elif op == "$exists":
+                if bool(doc_val is not None) != bool(target):
+                    return False
             else:
                 raise NotImplementedError(f"Unsupported query operator: {op}")
         return True

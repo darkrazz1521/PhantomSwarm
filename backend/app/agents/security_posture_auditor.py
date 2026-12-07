@@ -1,4 +1,4 @@
-"""Agent 11: Passive HTTP security posture auditor using stored response headers."""
+"""Agent 11: Scope-aware, low-noise passive HTTP security posture audit."""
 
 from __future__ import annotations
 
@@ -8,145 +8,89 @@ from typing import Any
 from app.agents.base import BaseAgent
 from app.agents.finding_utils import insert_deduplicated_findings
 
+_POSTURE_TYPES = ("missing_hsts", "missing_csp", "missing_x_content_type_options", "missing_x_frame_options", "missing_referrer_policy", "wildcard_cors")
 
-def audit_asset_headers(asset: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
-    """Inspect stored HTTP response headers for missing security controls or wildcard CORS."""
-    domain = asset["domain"]
-    program_id = asset.get("program_id", "")
-    http_status = asset.get("http_status")
-    scheme = asset.get("scheme_used")
+
+def audit_asset_headers(asset: dict[str, Any], now: datetime, *, program_id: str | None = None, require_https: bool = True, success_status_only: bool = True, report_permissive_cors: bool = False, report_referrer: bool = False) -> list[dict[str, Any]]:
+    """Create evidence-backed findings only for meaningful response postures."""
+    domain = str(asset["domain"])
+    owner = program_id if program_id is not None else str(asset.get("program_id") or "")
+    status, scheme = asset.get("http_status"), str(asset.get("scheme_used") or "").lower()
     raw_headers = asset.get("headers") or {}
-    headers = {str(k).lower(): str(v) for k, v in raw_headers.items() if v is not None}
-
-    csp_val = headers.get("content-security-policy", "").strip()
-    csp_has_frame_ancestors = "frame-ancestors" in csp_val.lower()
-    cors_origin = headers.get("access-control-allow-origin", "").strip()
-    cors_creds = headers.get("access-control-allow-credentials", "").strip().lower() == "true"
-
+    headers = {str(key).lower(): str(value).strip() for key, value in raw_headers.items() if value is not None}
+    try:
+        status_code = int(status) if status is not None else None
+    except (TypeError, ValueError):
+        status_code = None
+    if status_code is None or (success_status_only and not 200 <= status_code < 400) or (require_https and scheme != "https"):
+        return []
+    csp = headers.get("content-security-policy", "")
+    csp_has_frame_ancestors = "frame-ancestors" in csp.lower()
+    cors_origin = headers.get("access-control-allow-origin", "")
+    cors_creds = headers.get("access-control-allow-credentials", "").lower() == "true"
     findings: list[dict[str, Any]] = []
 
-    def _build(finding_type: str, title: str, severity: str, evidence: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "asset_domain": domain,
-            "program_id": program_id,
-            "finding_type": finding_type,
-            "dedup_key": f"posture:{finding_type}",
-            "title": title,
-            "evidence": {
-                "http_status": http_status,
-                "scheme_used": scheme,
-                **evidence,
-            },
-            "severity": severity,
-            "status": "raw",
-            "llm_reasoning": None,
-            "created_at": now,
-        }
+    def build(kind: str, title: str, severity: str, evidence: dict[str, Any]) -> None:
+        findings.append({"asset_domain": domain, "program_id": owner, "finding_type": kind, "dedup_key": f"posture:{kind}:program:{owner}", "title": title, "evidence": {"http_status": status, "scheme_used": scheme, "response_header_names": sorted(headers), **evidence}, "severity": severity, "status": "raw", "llm_reasoning": None, "created_at": now})
 
-    if not headers.get("strict-transport-security", "").strip():
-        findings.append(
-            _build(
-                "missing_hsts",
-                "Missing Strict-Transport-Security (HSTS) header",
-                "low",
-                {"missing_header": "strict-transport-security"},
-            )
-        )
-
-    if not csp_val:
-        findings.append(
-            _build(
-                "missing_csp",
-                "Missing Content-Security-Policy (CSP) header",
-                "low",
-                {"missing_header": "content-security-policy"},
-            )
-        )
-
-    if not headers.get("x-frame-options", "").strip():
-        findings.append(
-            _build(
-                "missing_x_frame_options",
-                "Missing X-Frame-Options header",
-                "low",
-                {
-                    "missing_header": "x-frame-options",
-                    "csp_has_frame_ancestors": csp_has_frame_ancestors,
-                },
-            )
-        )
-
-    if cors_origin == "*":
-        findings.append(
-            _build(
-                "wildcard_cors",
-                "Wildcard CORS header (Access-Control-Allow-Origin: *)",
-                "medium",
-                {
-                    "access_control_allow_origin": cors_origin,
-                    "allow_credentials": cors_creds,
-                },
-            )
-        )
-
+    if not headers.get("strict-transport-security"):
+        build("missing_hsts", "Missing Strict-Transport-Security (HSTS) header", "low", {"missing_header": "strict-transport-security"})
+    if not csp:
+        build("missing_csp", "Missing Content-Security-Policy (CSP) header", "low", {"missing_header": "content-security-policy"})
+    if not headers.get("x-content-type-options"):
+        build("missing_x_content_type_options", "Missing X-Content-Type-Options header", "low", {"missing_header": "x-content-type-options"})
+    if not headers.get("x-frame-options") and not csp_has_frame_ancestors:
+        build("missing_x_frame_options", "Missing clickjacking protection header", "low", {"missing_header": "x-frame-options", "csp_has_frame_ancestors": False})
+    if report_referrer and not headers.get("referrer-policy"):
+        build("missing_referrer_policy", "Missing Referrer-Policy header", "low", {"missing_header": "referrer-policy"})
+    if cors_origin == "*" and (cors_creds or report_permissive_cors):
+        build("wildcard_cors", "Wildcard CORS with credentials" if cors_creds else "Wildcard CORS header", "high" if cors_creds else "low", {"access_control_allow_origin": cors_origin, "allow_credentials": cors_creds, "risk_context": "credentialed cross-origin access" if cors_creds else "review endpoint sensitivity before reporting"})
     return findings
 
 
 class SecurityPostureAuditorAgent(BaseAgent):
-    """Audits stored HTTP headers on inspected assets into deduplicated raw findings."""
+    """Audit current HTTPS response headers and close resolved raw posture findings."""
 
     name = "security_posture_auditor"
     squad = "squad_3"
 
     async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
         ctx = context if context is not None else {}
-        inspected_domains = ctx.get("inspected_domains") or []
-
-        if inspected_domains:
-            query: dict[str, Any] = {
-                "domain": {"$in": inspected_domains},
-                "http_status": {"$ne": None},
-            }
-        else:
-            query = {"status": "inspected", "http_status": {"$ne": None}}
-
-        assets = await (
-            self.db["assets"]
-            .find(
-                query,
-                {
-                    "_id": 0,
-                    "domain": 1,
-                    "program_id": 1,
-                    "http_status": 1,
-                    "scheme_used": 1,
-                    "headers": 1,
-                },
-            )
-            .to_list(length=100)
-        )
-
+        inspected = [str(domain) for domain in ctx.get("inspected_domains") or [] if domain]
+        query: dict[str, Any] = {"status": "inspected", "http_status": {"$ne": None}}
+        if inspected:
+            query["domain"] = {"$in": inspected}
+        assets = await self.db["assets"].find(query, {"_id": 0, "domain": 1, "program_id": 1, "http_status": 1, "scheme_used": 1, "headers": 1, "inspected_at": 1}).sort([("inspected_at", -1), ("domain", 1)]).to_list(length=max(1, self.settings.MAX_POSTURE_ASSETS_PER_TICK))
         if not assets:
-            return {
-                "assets_audited": 0,
-                "findings_created": 0,
-                "duplicates_skipped": 0,
-                "summary": "No reachable inspected assets available for posture audit",
-            }
+            return {"assets_audited": 0, "findings_created": 0, "duplicates_skipped": 0, "resolved_findings_dismissed": 0, "summary": "No reachable inspected assets available for posture audit"}
+
+        domains = [asset["domain"] for asset in assets]
+        scopes = await self.db["asset_scopes"].find({"asset_domain": {"$in": domains}, "is_active": True}, {"_id": 0, "asset_domain": 1, "program_id": 1}).to_list(length=max(1, len(domains) * 20))
+        owners: dict[str, list[str]] = {}
+        for scope in scopes:
+            if scope.get("asset_domain") and scope.get("program_id"):
+                owners.setdefault(str(scope["asset_domain"]), []).append(str(scope["program_id"]))
 
         now = datetime.now(timezone.utc)
         candidates: list[dict[str, Any]] = []
+        expected_pairs: dict[str, set[tuple[str, str]]] = {}
         for asset in assets:
-            candidates.extend(audit_asset_headers(asset, now))
+            program_ids = sorted(set(owners.get(asset["domain"]) or [str(asset.get("program_id") or "")]))
+            for program_id in filter(None, program_ids):
+                generated = audit_asset_headers(asset, now, program_id=program_id, require_https=self.settings.POSTURE_AUDIT_REQUIRE_HTTPS, success_status_only=self.settings.POSTURE_AUDIT_SUCCESS_STATUS_ONLY, report_permissive_cors=self.settings.POSTURE_REPORT_WILDCARD_CORS_WITHOUT_CREDENTIALS, report_referrer=self.settings.POSTURE_REPORT_MISSING_REFERRER_POLICY)
+                candidates.extend(generated)
+                expected_pairs.setdefault(asset["domain"], set()).update((item["finding_type"], program_id) for item in generated)
 
         created, skipped = await insert_deduplicated_findings(self.db, candidates)
+        dismissed = 0
+        if self.settings.POSTURE_CLOSE_RESOLVED_RAW_FINDINGS:
+            for asset in assets:
+                current = expected_pairs.get(asset["domain"], set())
+                existing = await self.db["findings"].find({"asset_domain": asset["domain"], "finding_type": {"$in": list(_POSTURE_TYPES)}, "status": "raw"}, {"_id": 0, "finding_type": 1, "program_id": 1}).to_list(length=100)
+                for finding in existing:
+                    pair = (str(finding.get("finding_type") or ""), str(finding.get("program_id") or ""))
+                    if pair not in current:
+                        result = await self.db["findings"].update_one({"asset_domain": asset["domain"], "finding_type": pair[0], "program_id": pair[1], "status": "raw"}, {"$set": {"status": "dismissed", "dismiss_reason": "Posture no longer observed", "dismissed_at": now, "updated_at": now}})
+                        dismissed += result.modified_count
 
-        return {
-            "assets_audited": len(assets),
-            "findings_created": created,
-            "duplicates_skipped": skipped,
-            "summary": (
-                f"Audited {len(assets)} assets -> "
-                f"{created} new posture findings ({skipped} duplicates skipped)"
-            ),
-        }
+        return {"assets_audited": len(assets), "findings_created": created, "duplicates_skipped": skipped, "resolved_findings_dismissed": dismissed, "summary": f"Audited {len(assets)} assets -> {created} new posture findings ({skipped} duplicates skipped, {dismissed} resolved)"}

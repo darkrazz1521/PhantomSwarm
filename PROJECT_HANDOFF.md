@@ -110,6 +110,29 @@ PhantomSwarm/
 
 Disabled agents stored in MongoDB `swarm_state` (`_id: "swarm_config"`, field `disabled_agents`) are logged as `status: "skipped"` and skipped cleanly.
 
+### Current Agent Workflow and Data Contracts
+
+The current backend remains passive-only. Ownership is represented by active `asset_scopes` records, rather than treating `assets.program_id` as authoritative. This is essential when one hostname belongs to multiple programs.
+
+1. **Program Watcher** — refreshes public program sources with cache state, content limits, retry/backoff, eligibility evaluation, and scope deactivation.
+2. **Scope Parser** — turns eligible scope into canonical root/wildcard records and rejects path-only or excluded entries as enumeration scope.
+3. **Subdomain Collector** — collects passive names from HackerTarget and crt.sh, deduplicates them, and records source evidence under the program/root context.
+4. **Asset Deduplicator** — validates and observes domains, maintains multi-program owner arrays, and upserts per-owner `asset_scopes` mappings.
+5. **HTTP Metadata Reader** — probes only DNS-safe targets; bounds bodies, strips sensitive headers/secrets, controls redirects, and marks transient failures retryable.
+6. **Tech Fingerprinter** — stores `tech_fingerprints` with `name`, `category`, `confidence`, `version`, evidence, metadata hash, and rule version.
+7. **Archive URL Collector** — collects only matching HTTP(S) Wayback paths, redacts sensitive query parameters, applies retry/refresh schedules, and uses an asset lease.
+8. **Change Detector** — compares canonical snapshots (`http_status`, scheme, safe final URL, title, tech, relevant headers, optional body hash), with confirmation/debounce and bounded history.
+9. **CVE Feed Watcher** — uses GitHub conditional requests/pagination/retries, stores advisory lifecycle, CVSS, CWE, references, and affected-version ranges.
+10. **Tech CVE Matcher** — matches exact technology aliases, excludes edge-only signals, honors active owners, evaluates advisory version ranges, and invalidates raw findings after withdrawal.
+11. **Security Posture Auditor** — audits successful HTTPS responses, treats CSP `frame-ancestors` as clickjacking protection, makes credentialed wildcard CORS high priority, and closes resolved raw findings.
+12. **False Positive Killer** — performs deterministic/Groq triage with untrusted-data prompt isolation, redaction, retry/fallback, and conditional state updates.
+13. **Severity Estimator** — retains authoritative advisory CVSS; its heuristic scores carry method/confidence metadata and cap unconfirmed version matches.
+14. **Remediation Advisor** — produces concise, evidence-aware remediation with deterministic fallback, redacted LLM context, and conditional persistence.
+15. **Report Formatter** — creates a sanitized, bounded Markdown report with score provenance, pre-submission validation gates, content hash, and report schema version.
+16. **Telegram Dispatcher** — claims draft reports with a lease, delivers with retry/backoff, records Telegram IDs/errors, and skips unconfirmed CVE alerts unless configured otherwise.
+
+Useful state fields include `*_lease_until`, `*_next_retry_at`, `*_attempts`, `score_method`, `score_confidence`, `report_content_hash`, and delivery metadata. Queue/index definitions are centralized in `backend/app/db.py`; limits and behavior switches are centralized in `backend/app/config.py`.
+
 ---
 
 ## 4. API Contract, Auth & Live Telemetry (`backend/app/main.py` & `frontend/src/api.js`)
@@ -184,21 +207,15 @@ Do **not** reintroduce neon rose/pink/magenta colors or `#06030B`/`#07040C` pitc
 
 ## 6. Chronological Work Completed (Git History + Workspace State)
 
-### Committed on `main` (most recent first):
+### Chronological Work Summary (Latest First):
+- **Squads 2–4 Hardening & Docs Sync (`backend/`, `README.md`, `PROJECT_HANDOFF.md`)** — Hardened active `asset_scopes` ownership, bounded/DNS-safe probing, archive query redaction, canonical change snapshots, advisory alias/version correlation with withdrawn-CVE cleanup, sanitized/versioned report drafts, and leased retryable Telegram dispatch across `backend/app/agents/`, `backend/app/config.py`, `backend/app/db.py`, and `backend/tests/test_squad2.py`–`test_squad4.py`.
+- **`777143d`** — Added `PROJECT_HANDOFF.md` at repo root for fast AI onboarding.
 - **`5e8b692`** — Switched entire `frontend/` UI (`16` files including `ChrysalisCanvas.jsx`, `HomePage.jsx`, `NeuralBrainView.jsx`, `ui.jsx`, `App.jsx`, all views, `index.html`, `index.css`, `manifest.webmanifest`) from Chrysalis Iridescent Rose to **Matte Graphite** eye-comfort palette. Verified with regex audit + `npm run build` (`5.59s`, exit `0`).
 - **`1b62f1a`** — Master UI polish & bugfix pass across `frontend/`: fixed background stripe banding (`AtmosphericBackdrop` fixed `#06030B`), locked desktop sidebar (`sticky top-0 h-dvh`) with `layoutId="sidebarActiveBeam"`, decluttered topbar with Operator Popover, fixed `ReportStudio` desktop split-scroll clipping, unified `AssetsView` single server-backed pagination + `Updated`/`Queued · —` semantics, collapsed `TriageQueue` remediation under `MarkdownPreview` accordion (`8`/page), added quick filters & expandable domain pills to `ProgramsView`, and exported shared Framer Motion primitives in `ui.jsx`.
 - **`1f88785`** — Unified `AssetsView`, `TriageQueue`, `ReportStudio`, and `ProgramsView` to borderless hairline editorial styling.
 - **`5cc79a4`** — Implemented home-first URL routing (`/`, `/workspace`, `/login`), borderless `CommandCenter`, and optional `GITHUB_TOKEN` header support for GitHub advisories.
 - **`cb50dc1`** — Replaced fake continuous Neural Brain animations with real-time SSE telemetry (`SwarmLiveTracker`, `POST /api/tick/start`, `GET /api/tick/live`, `GET /api/tick/stream`, `useSwarmTelemetry.js`), mobile live nerve spine, Replay Last Real Run, Groq model upgrade to `openai/gpt-oss-20b` + `reasoning_effort: "low"` + `<think>` stripping.
 - **`a0c6a77` & `930c70f` & `2492e51`** — Mobile-first PWA shell (`overflow-x: clip`, `h-dvh`, fixed bottom dock, bottom sheet drawers), 3D particle `ChrysalisCanvas`, and initial Chrysalis design overhaul.
-
-### Uncommitted Local Workspace Changes (IMPORTANT!)
-As of `5e8b692`, there are **16 modified files under `backend/` sitting uncommitted in the local working tree** (left unstaged intentionally during frontend commits):
-- `backend/app/agents/`: `archive_url_collector.py`, `change_detector.py`, `cve_feed_watcher.py`, `false_positive_killer.py`, `remediation_advisor.py`, `report_formatter.py`, `security_posture_auditor.py`, `severity_estimator.py`, `tech_cve_matcher.py`, `tech_fingerprinter.py`
-- `backend/app/`: `config.py`, `db.py`
-- `backend/tests/`: `fakes.py`, `test_squad2.py`, `test_squad3.py`, `test_squad4.py`
-
-> **Action for next AI:** Run `git status` and `git diff backend/` before modifying backend code so you understand those pending squad 2–4 changes and test them with `pytest`.
 
 ---
 

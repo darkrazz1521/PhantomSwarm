@@ -123,7 +123,7 @@ async def test_api_health_tick_auth_and_overview() -> None:
                 assert tick_json["squads"] == ["squad_1", "squad_2", "squad_3", "squad_4"]
                 assert tick_json["total_agents"] == 16
                 assert len(tick_json["agents"]) == 16
-                assert tick_json["agents"]["report_formatter"]["details"]["reports_inserted"] == 4
+                assert tick_json["agents"]["report_formatter"]["details"]["reports_inserted"] == 5
                 assert tick_json["agents"]["telegram_dispatcher"]["details"]["skipped"] is True
 
                 login_resp = await api_client.post(
@@ -142,8 +142,8 @@ async def test_api_health_tick_auth_and_overview() -> None:
                 assert overview["in_scope_domains_count"] == 1
                 assert overview["cves_count"] == 1
                 assert overview["raw_findings_count"] == 0
-                assert overview["triaged_findings_count"] == 4
-                assert overview["reports_count"] == 4
+                assert overview["triaged_findings_count"] == 5
+                assert overview["reports_count"] == 5
                 assert overview["active_agents_count"] == 16
                 assert overview["total_agents_count"] == 16
                 assert len(overview["agent_logs"]) == 16

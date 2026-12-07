@@ -71,6 +71,18 @@ async def ensure_indexes(db: Any) -> None:
         [("status", 1), ("discovered_at", -1)],
         name="idx_assets_status_discovered",
     )
+    await db["assets"].create_index(
+        [("status", 1), ("archive_checked_at", 1), ("archive_next_retry_at", 1)],
+        name="idx_assets_archive_schedule",
+    )
+    await db["assets"].create_index(
+        [("status", 1), ("change_checked_at", 1)],
+        name="idx_assets_change_schedule",
+    )
+    await db["assets"].create_index(
+        [("status", 1), ("http_status", 1), ("inspected_at", -1)],
+        name="idx_assets_posture_audit",
+    )
     await db["agent_logs"].create_index(
         [("timestamp", -1)],
         name="idx_agent_logs_timestamp",
@@ -118,6 +130,10 @@ async def ensure_indexes(db: Any) -> None:
         [("published_at", -1)],
         name="idx_cves_published_at",
     )
+    await db["cves"].create_index(
+        [("is_withdrawn", 1), ("severity", 1), ("published_at", -1)],
+        name="idx_cves_active_severity_published",
+    )
     await db["findings"].create_index(
         [("asset_domain", 1), ("dedup_key", 1)],
         unique=True,
@@ -126,6 +142,18 @@ async def ensure_indexes(db: Any) -> None:
     await db["findings"].create_index(
         [("status", 1), ("created_at", -1)],
         name="idx_findings_status_created",
+    )
+    await db["findings"].create_index(
+        [("status", 1), ("cvss_score", 1), ("created_at", 1)],
+        name="idx_findings_severity_queue",
+    )
+    await db["findings"].create_index(
+        [("status", 1), ("remediation", 1), ("created_at", 1)],
+        name="idx_findings_remediation_queue",
+    )
+    await db["findings"].create_index(
+        [("status", 1), ("report_generated_at", 1), ("created_at", 1)],
+        name="idx_findings_report_queue",
     )
     await db["findings"].create_index(
         [("created_at", -1)],
@@ -143,6 +171,10 @@ async def ensure_indexes(db: Any) -> None:
     await db["reports"].create_index(
         [("alerted_at", 1), ("created_at", -1)],
         name="idx_reports_alerted_at",
+    )
+    await db["reports"].create_index(
+        [("status", 1), ("alerted_at", 1), ("alert_next_retry_at", 1)],
+        name="idx_reports_alert_schedule",
     )
 
 
