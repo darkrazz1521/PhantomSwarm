@@ -16,7 +16,6 @@ import {
   EmptyState,
   ErrorBanner,
   HttpStatusPill,
-  MirrorGlassCard,
   SkeletonLoader,
   StatusBadge,
   formatTimestamp,
@@ -95,65 +94,80 @@ export default function AssetsView({
     setClientPage(1);
   }, [searchTerm, statusFilter, page]);
 
+  const handleClearSearch = () => {
+    setSearchTerm("");
+    if (onClearInitialSearch) onClearInitialSearch();
+  };
+
   if (loading && !data) {
     return <SkeletonLoader variant="table" />;
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6 pb-8">
       <ErrorBanner error={error} onRetry={onRetry} />
 
-      {/* Search & Filter Toolbar */}
-      <MirrorGlassCard disableTilt className="p-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
-            <div className="relative flex-1 sm:max-w-md">
-              <Search className="w-4 h-4 text-rose-300/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  if (initialSearch && onClearInitialSearch) onClearInitialSearch();
-                }}
-                placeholder="Search domain, program, or tech..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#07040C]/85 border border-rose-200/15 text-base sm:text-sm font-mono text-rose-50 placeholder:text-rose-200/40 focus:outline-none focus:border-rose-400/65 transition-all"
-              />
-            </div>
-
-            <div className="inline-flex items-center p-1 rounded-xl bg-[#07040C]/85 border border-rose-200/12 overflow-x-auto no-scrollbar max-w-full">
-              {STATUS_FILTERS.map((st) => {
-                const active = statusFilter === st;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={`relative shrink-0 px-3 py-1.5 rounded-lg text-xs font-mono uppercase transition-colors cursor-pointer ${
-                      active ? "text-white font-semibold" : "text-rose-200/55 hover:text-rose-100"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="assetsStatusFilterPill"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 rounded-lg bg-gradient-to-r from-rose-500/30 to-purple-500/30 border border-rose-300/40"
-                      />
-                    )}
-                    <span className="relative z-10">{st}</span>
-                  </button>
-                );
-              })}
-            </div>
+      {/* Borderless Hairline Search & Status Filter Bar */}
+      <div className="border-b border-white/[0.07] pb-3.5 space-y-3 md:space-y-0 md:flex md:items-center md:justify-between md:gap-6">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 flex-1 min-w-0">
+          {/* Underline Search Input with Quick Clear Button */}
+          <div className="relative flex-1 sm:max-w-sm">
+            <Search className="w-4 h-4 text-rose-300/60 absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                if (initialSearch && onClearInitialSearch) onClearInitialSearch();
+              }}
+              placeholder="Search domain, program, or tech..."
+              className="w-full pl-6 pr-8 py-2 bg-transparent border-b border-white/[0.14] focus:border-rose-400 text-base sm:text-sm font-mono text-rose-50 placeholder:text-rose-200/35 focus:outline-none transition-colors"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label="Clear search"
+                className="absolute right-0 top-1/2 -translate-y-1/2 p-1.5 text-rose-200/55 hover:text-rose-100 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          <div className="text-[11px] sm:text-xs font-mono text-rose-200/60 tabular-nums shrink-0">
-            Showing {paginatedItems.length} of {filteredItems.length} ({total} total)
+          {/* Inline Hairline Status Tabs */}
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-white/[0.06] sm:border-b-0">
+            {STATUS_FILTERS.map((st) => {
+              const active = statusFilter === st;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`relative shrink-0 px-3 py-2 text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer ${
+                    active ? "text-rose-50 font-semibold" : "text-rose-200/50 hover:text-rose-100"
+                  }`}
+                >
+                  <span>{st}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="assetsStatusFilterUnderline"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-rose-400 via-purple-400 to-sky-400 shadow-[0_0_10px_rgba(251,113,133,0.65)]"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
-      </MirrorGlassCard>
 
-      {/* Assets View: Mobile Card Rows (< md) + Desktop Table (md+) */}
+        <div className="text-[11px] sm:text-xs font-mono text-rose-200/55 tabular-nums shrink-0">
+          Showing {paginatedItems.length} of {filteredItems.length} ({total} total)
+        </div>
+      </div>
+
+      {/* Assets Directory: Open Mobile Tappable List (< md) + Full-Width Hairline Table (md+) */}
       {filteredItems.length === 0 ? (
         <EmptyState
           icon={Globe}
@@ -161,12 +175,13 @@ export default function AssetsView({
           description="Clear the search input or run a Swarm Tick to harvest and fingerprint in-scope domains."
         />
       ) : (
-        <MirrorGlassCard disableTilt className="overflow-hidden">
+        <div>
           {/* Mobile (< md): Clean Hairline-Separated Tappable Rows */}
-          <div className="md:hidden divide-y divide-rose-200/10">
+          <div className="md:hidden divide-y divide-white/[0.07] border-b border-white/[0.07]">
             {paginatedItems.map((asset) => {
               const techs = asset.technologies || [];
-              const hasDrift = Array.isArray(asset.surface_changes) && asset.surface_changes.length > 0;
+              const hasDrift =
+                Array.isArray(asset.surface_changes) && asset.surface_changes.length > 0;
               return (
                 <div
                   key={`mob-${asset.id || asset.domain}`}
@@ -179,7 +194,7 @@ export default function AssetsView({
                       setSelectedAsset(asset);
                     }
                   }}
-                  className="p-4 active:bg-rose-500/[0.08] transition-colors cursor-pointer space-y-2.5"
+                  className="py-4 px-1 active:bg-white/[0.03] transition-colors cursor-pointer space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -198,15 +213,12 @@ export default function AssetsView({
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] font-mono text-rose-200/50 truncate mt-0.5">
+                      <p className="text-[11px] font-mono text-rose-200/45 truncate mt-0.5">
                         {asset.program_id || "—"}
                       </p>
                     </div>
 
-                    <div
-                      className="shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
                       <CopyButton compact text={asset.domain} label="Copy" />
                     </div>
                   </div>
@@ -217,13 +229,13 @@ export default function AssetsView({
                     {techs.slice(0, 3).map((t) => (
                       <span
                         key={t}
-                        className="px-2 py-0.5 rounded-md border border-sky-400/30 bg-sky-400/10 text-sky-200 font-mono text-[10px]"
+                        className="px-2 py-0.5 rounded-full border border-sky-400/25 bg-sky-400/[0.07] text-sky-200 font-mono text-[10px]"
                       >
                         {t}
                       </span>
                     ))}
                     {techs.length > 3 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-white/[0.05] text-rose-200/60 font-mono text-[10px]">
+                      <span className="px-1.5 py-0.5 text-rose-200/55 font-mono text-[10px]">
                         +{techs.length - 3}
                       </span>
                     )}
@@ -233,21 +245,21 @@ export default function AssetsView({
             })}
           </div>
 
-          {/* Desktop / Tablet (md+): Full Structured Table */}
+          {/* Desktop / Tablet (md+): Open Full-Width Hairline Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-rose-200/12 bg-[#07040C]/70 text-[11px] font-mono uppercase tracking-wider text-rose-200/60">
-                  <th className="py-3 px-4">Domain</th>
-                  <th className="py-3 px-3">Program</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">HTTP</th>
-                  <th className="py-3 px-3">Technologies</th>
-                  <th className="py-3 px-3">Source</th>
-                  <th className="py-3 px-4 text-right">Inspected</th>
+                <tr className="border-b border-white/[0.08] text-[10px] font-mono uppercase tracking-[0.16em] text-rose-200/50">
+                  <th className="py-3 pr-4 pl-2 font-medium">Domain</th>
+                  <th className="py-3 px-3 font-medium">Program</th>
+                  <th className="py-3 px-3 font-medium">Status</th>
+                  <th className="py-3 px-3 font-medium">HTTP</th>
+                  <th className="py-3 px-3 font-medium">Technologies</th>
+                  <th className="py-3 px-3 font-medium">Source</th>
+                  <th className="py-3 pl-3 pr-2 text-right font-medium">Inspected</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-rose-200/8 text-sm">
+              <tbody className="divide-y divide-white/[0.06] border-b border-white/[0.07] text-sm">
                 {paginatedItems.map((asset) => {
                   const techs = asset.technologies || [];
                   const isSelected =
@@ -257,63 +269,63 @@ export default function AssetsView({
                     <tr
                       key={asset.id || asset.domain}
                       onClick={() => setSelectedAsset(asset)}
-                      className={`group cursor-pointer transition-all duration-150 ${
+                      className={`group cursor-pointer transition-colors ${
                         isSelected
-                          ? "bg-rose-500/[0.1] border-l-2 border-l-rose-400"
-                          : "hover:bg-rose-500/[0.04]"
+                          ? "bg-rose-500/[0.08]"
+                          : "hover:bg-white/[0.02]"
                       }`}
                     >
-                      <td className="py-3 px-4 font-mono text-xs text-rose-100 font-medium">
+                      <td className="py-3.5 pr-4 pl-2 font-mono text-xs text-rose-100 font-medium">
                         <div className="flex items-center gap-2">
-                          <span className="truncate max-w-[260px] group-hover:text-rose-300 transition-colors">
+                          <span className="truncate max-w-[280px] group-hover:text-rose-300 transition-colors">
                             {asset.domain}
                           </span>
                           {asset.is_new && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-500/18 border border-rose-400/40 text-rose-200 text-[10px] font-mono shadow-[0_0_8px_rgba(244,63,94,0.2)]">
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/18 border border-rose-400/40 text-rose-200 text-[10px] font-mono">
                               NEW
                             </span>
                           )}
                         </div>
                         {asset.page_title && (
-                          <div className="text-[11px] text-rose-200/45 font-sans truncate max-w-[260px] mt-0.5">
+                          <div className="text-[11px] text-rose-200/45 font-sans truncate max-w-[280px] mt-0.5">
                             {asset.page_title}
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-3 font-mono text-xs text-rose-200/75">
+                      <td className="py-3.5 px-3 font-mono text-xs text-rose-200/70">
                         {asset.program_id}
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-3.5 px-3">
                         <StatusBadge value={asset.status} />
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-3.5 px-3">
                         <HttpStatusPill code={asset.http_status} />
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-3.5 px-3">
                         <div className="flex flex-wrap gap-1 max-w-[220px]">
                           {techs.length === 0 ? (
-                            <span className="text-xs font-mono text-rose-200/35">—</span>
+                            <span className="text-xs font-mono text-rose-200/30">—</span>
                           ) : (
                             techs.slice(0, 3).map((t) => (
                               <span
                                 key={t}
-                                className="px-2 py-0.5 rounded-md border border-sky-400/30 bg-sky-400/10 text-sky-200 font-mono text-[10px]"
+                                className="px-2 py-0.5 rounded-full border border-sky-400/25 bg-sky-400/[0.07] text-sky-200 font-mono text-[10px]"
                               >
                                 {t}
                               </span>
                             ))
                           )}
                           {techs.length > 3 && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-white/[0.04] text-rose-200/60 font-mono text-[10px]">
+                            <span className="px-1.5 py-0.5 text-rose-200/55 font-mono text-[10px]">
                               +{techs.length - 3}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-3.5 px-3">
                         <StatusBadge value={asset.source || "unknown"} />
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-[11px] text-rose-200/50 tabular-nums">
+                      <td className="py-3.5 pl-3 pr-2 text-right font-mono text-[11px] text-rose-200/50 tabular-nums">
                         {formatTimestamp(asset.last_inspected_at || asset.discovered_at)}
                       </td>
                     </tr>
@@ -323,9 +335,9 @@ export default function AssetsView({
             </table>
           </div>
 
-          {/* Crisp Client-Side (12/page) + Batch Pagination Footer */}
-          <div className="px-4 py-3 border-t border-rose-200/12 flex flex-wrap items-center justify-between gap-3 bg-[#07040C]/65">
-            <span className="text-xs font-mono text-rose-200/55 tabular-nums">
+          {/* Hairline Pagination Footer */}
+          <div className="pt-4 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-mono text-rose-200/50 tabular-nums">
               Page {safeClientPage} of {totalClientPages}
               {backendPages > 1 ? ` · Batch ${page}/${backendPages}` : ""}
             </span>
@@ -335,7 +347,7 @@ export default function AssetsView({
                 type="button"
                 disabled={safeClientPage <= 1}
                 onClick={() => setClientPage((p) => Math.max(1, p - 1))}
-                className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200/15 bg-[#120B1C] text-xs font-mono text-rose-100 hover:bg-[#1A1028] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white border-b border-transparent hover:border-rose-300 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Prev
@@ -356,10 +368,10 @@ export default function AssetsView({
                     key={pNum}
                     type="button"
                     onClick={() => setClientPage(pNum)}
-                    className={`min-w-[34px] min-h-[36px] px-2 rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer border ${
+                    className={`min-w-[30px] min-h-[34px] px-2 text-xs font-mono tabular-nums cursor-pointer transition-colors border-b-2 ${
                       pNum === safeClientPage
-                        ? "bg-gradient-to-r from-rose-500/30 to-purple-500/30 border-rose-400/50 text-white font-semibold"
-                        : "bg-[#120B1C] border-rose-200/12 text-rose-200/70 hover:text-white"
+                        ? "border-rose-400 text-white font-semibold"
+                        : "border-transparent text-rose-200/55 hover:text-white"
                     }`}
                   >
                     {pNum}
@@ -371,19 +383,19 @@ export default function AssetsView({
                 type="button"
                 disabled={safeClientPage >= totalClientPages}
                 onClick={() => setClientPage((p) => Math.min(totalClientPages, p + 1))}
-                className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200/15 bg-[#120B1C] text-xs font-mono text-rose-100 hover:bg-[#1A1028] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-mono text-rose-100 hover:text-white border-b border-transparent hover:border-rose-300 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 Next
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
 
               {backendPages > 1 && (
-                <div className="inline-flex items-center gap-1 ml-1 pl-2 border-l border-rose-200/12">
+                <div className="inline-flex items-center gap-2 ml-2 pl-3 border-l border-white/[0.08]">
                   <button
                     type="button"
                     disabled={page <= 1}
                     onClick={() => onPageChange(Math.max(1, page - 1))}
-                    className="min-h-[36px] px-2 py-1 rounded-md border border-rose-200/12 text-[11px] font-mono text-rose-200/70 hover:text-white disabled:opacity-40 cursor-pointer"
+                    className="min-h-[34px] px-1.5 text-[11px] font-mono text-rose-200/65 hover:text-white disabled:opacity-35 cursor-pointer"
                   >
                     ‹ Batch
                   </button>
@@ -391,7 +403,7 @@ export default function AssetsView({
                     type="button"
                     disabled={page >= backendPages}
                     onClick={() => onPageChange(Math.min(backendPages, page + 1))}
-                    className="min-h-[36px] px-2 py-1 rounded-md border border-rose-200/12 text-[11px] font-mono text-rose-200/70 hover:text-white disabled:opacity-40 cursor-pointer"
+                    className="min-h-[34px] px-1.5 text-[11px] font-mono text-rose-200/65 hover:text-white disabled:opacity-35 cursor-pointer"
                   >
                     Batch ›
                   </button>
@@ -399,10 +411,10 @@ export default function AssetsView({
               )}
             </div>
           </div>
-        </MirrorGlassCard>
+        </div>
       )}
 
-      {/* Responsive Asset Inspector: Slide-Up Bottom Sheet on Mobile (< md), Right Drawer on md+ */}
+      {/* Responsive Asset Inspector: Slide-Up Bottom Sheet (< md), Right Drawer (md+) */}
       <AnimatePresence>
         {selectedAsset && (
           <motion.div
@@ -427,11 +439,11 @@ export default function AssetsView({
               }
               transition={{ type: "spring", stiffness: 360, damping: 34 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full md:max-w-xl bg-[#120B1C]/98 backdrop-blur-2xl border-t md:border-t-0 md:border-l border-rose-200/20 rounded-t-3xl md:rounded-none max-h-[85dvh] md:max-h-none md:h-dvh overflow-y-auto p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6 shadow-2xl"
+              className="w-full md:max-w-xl bg-[#0D0716]/98 backdrop-blur-2xl border-t md:border-t-0 md:border-l border-white/[0.12] rounded-t-3xl md:rounded-none max-h-[85dvh] md:max-h-none md:h-dvh overflow-y-auto p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6 shadow-2xl"
             >
               <div className="w-10 h-1 rounded-full bg-rose-200/25 mx-auto -mt-1 md:hidden" />
 
-              <div className="flex items-start justify-between gap-4 border-b border-rose-200/12 pb-4">
+              <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 mb-1.5">
                     <StatusBadge value={selectedAsset.status} />
@@ -465,8 +477,11 @@ export default function AssetsView({
                 animate="visible"
                 className="space-y-6"
               >
-                <motion.div variants={drawerItemVariants} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/80">
+                <motion.div
+                  variants={drawerItemVariants}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs border-b border-white/[0.07] pb-4"
+                >
+                  <div>
                     <span className="text-rose-200/50 block mb-1 font-mono uppercase text-[10px]">
                       Page Title
                     </span>
@@ -474,7 +489,7 @@ export default function AssetsView({
                       {selectedAsset.page_title || "—"}
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/80">
+                  <div>
                     <span className="text-rose-200/50 block mb-1 font-mono uppercase text-[10px]">
                       Server Header
                     </span>
@@ -496,7 +511,7 @@ export default function AssetsView({
                       {selectedAsset.technologies.map((tech) => (
                         <span
                           key={tech}
-                          className="px-2.5 py-1 rounded-lg border border-sky-400/30 bg-sky-400/10 text-sky-200 font-mono text-xs"
+                          className="px-2.5 py-1 rounded-full border border-sky-400/30 bg-sky-400/10 text-sky-200 font-mono text-xs"
                         >
                           {tech}
                         </span>
@@ -516,7 +531,7 @@ export default function AssetsView({
                       label="Copy Headers"
                     />
                   </div>
-                  <pre className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/90 text-[11px] font-mono text-purple-200 overflow-x-auto max-w-full leading-relaxed">
+                  <pre className="p-3 border-l-2 border-purple-400/50 bg-[#07040C]/80 text-[11px] font-mono text-purple-200 overflow-x-auto max-w-full leading-relaxed">
                     {JSON.stringify(selectedAsset.security_headers || {}, null, 2)}
                   </pre>
                 </motion.div>
@@ -531,13 +546,13 @@ export default function AssetsView({
                       No Wayback URLs harvested for this asset yet.
                     </p>
                   ) : (
-                    <div className="max-h-48 overflow-y-auto rounded-xl border border-rose-200/12 bg-[#07040C]/85 divide-y divide-rose-200/8">
+                    <div className="max-h-48 overflow-y-auto border-t border-white/[0.07] divide-y divide-white/[0.06]">
                       {selectedAsset.wayback_urls.map((url) => {
                         const safeHref = safeExternalUrl(url);
                         return (
                           <div
                             key={url}
-                            className="px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-mono text-rose-100/80"
+                            className="py-2 flex items-center justify-between gap-2 text-[11px] font-mono text-rose-100/80"
                           >
                             <span className="truncate">{url}</span>
                             {safeHref && (
@@ -567,7 +582,7 @@ export default function AssetsView({
                       No surface mutations recorded across snapshots.
                     </p>
                   ) : (
-                    <pre className="p-3 rounded-xl border border-rose-200/12 bg-[#07040C]/90 text-[11px] font-mono text-rose-200 overflow-x-auto max-w-full leading-relaxed">
+                    <pre className="p-3 border-l-2 border-rose-400/50 bg-[#07040C]/80 text-[11px] font-mono text-rose-200 overflow-x-auto max-w-full leading-relaxed">
                       {JSON.stringify(selectedAsset.surface_changes, null, 2)}
                     </pre>
                   )}
