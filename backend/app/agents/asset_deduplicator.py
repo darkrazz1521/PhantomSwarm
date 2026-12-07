@@ -52,11 +52,14 @@ class AssetDeduplicatorAgent(BaseAgent):
                     "program_id": program_id,
                     "platform": str(item.get("platform") or "unknown"),
                     "source": str(item.get("source") or "unknown"),
+                    "offers_bounties": False,
                 },
             )
             info["root_domains"].add(str(item.get("root_domain") or domain).strip().lower())
             info["program_ids"].add(program_id)
             info["sources"].update(source_list)
+            if item.get("offers_bounties") is True:
+                info["offers_bounties"] = True
             scope_candidates[(domain, program_id)] = {**item, "sources": source_list}
         truncated_candidates = max(0, len(candidates) - self.settings.MAX_ASSET_CANDIDATES_PER_TICK)
         total_candidates = len(unique_by_domain)
@@ -87,6 +90,7 @@ class AssetDeduplicatorAgent(BaseAgent):
                 "root_domain": info["root_domain"],
                 "program_id": info["program_id"],
                 "platform": info["platform"],
+                "offers_bounties": info["offers_bounties"],
                 "source": info["source"],
                 "root_domains": sorted(info["root_domains"]),
                 "program_ids": sorted(info["program_ids"]),
@@ -121,10 +125,13 @@ class AssetDeduplicatorAgent(BaseAgent):
         for domain, info in unique_by_domain.items():
             if domain not in existing_domains:
                 continue
+            set_update: dict[str, Any] = {"updated_at": now, "last_seen_at": now, "is_new": False}
+            if info["offers_bounties"]:
+                set_update["offers_bounties"] = True
             await self.db["assets"].update_one(
                 {"domain": domain},
                 {
-                    "$set": {"updated_at": now, "last_seen_at": now, "is_new": False},
+                    "$set": set_update,
                     "$inc": {"observation_count": 1},
                     "$addToSet": {
                         "program_ids": {"$each": sorted(info["program_ids"])},
@@ -143,6 +150,7 @@ class AssetDeduplicatorAgent(BaseAgent):
                         "asset_domain": domain,
                         "program_id": program_id,
                         "platform": str(item.get("platform") or "unknown"),
+                        "offers_bounties": bool(item.get("offers_bounties", False)),
                         "root_domain": str(item.get("root_domain") or domain),
                         "last_seen_at": now,
                         "is_active": True,

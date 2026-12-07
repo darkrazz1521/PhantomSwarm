@@ -25,6 +25,10 @@ class Settings(BaseSettings):
         "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/main/data/bugcrowd_data.json"
     )
 
+    # Dynamic Hunting Preferences (runtime overridable in swarm_config._id="hunting_preferences")
+    BOUNTY_ONLY_MODE: bool = True
+    ENABLE_LOW_VALUE_HEADER_FINDINGS: bool = False
+
     # Squad 1 settings
     PROGRAMS_PER_TICK: int = 10
     PROGRAM_SOURCE_MAX_RETRIES: int = 2
@@ -48,6 +52,8 @@ class Settings(BaseSettings):
 
     # Squad 2 settings
     HTTP_PROBE_TIMEOUT_SECONDS: float = 8.0
+    DOH_TIMEOUT_SECONDS: float = 4.0
+    CORS_PROBE_TIMEOUT_SECONDS: float = 5.0
     MAX_ASSETS_PER_TICK: int = 10
     MAX_FINGERPRINT_ASSETS_PER_TICK: int = 50
     MAX_PROBE_BYTES: int = 102400  # 100 KB

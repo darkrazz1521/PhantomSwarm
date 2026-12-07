@@ -176,4 +176,10 @@ export const api = {
     }),
   fetchPrograms: (page = 1, limit = 50) =>
     request(`/api/programs?page=${page}&limit=${limit}`),
+  fetchHuntingPreferences: () => request("/api/hunting-preferences"),
+  updateHuntingPreferences: (payload) =>
+    request("/api/hunting-preferences", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 };

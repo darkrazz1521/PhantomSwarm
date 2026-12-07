@@ -2,13 +2,17 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  GitBranch,
   GitCompareArrows,
   Globe,
   Radar,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import {
@@ -18,6 +22,7 @@ import {
   ErrorBanner,
   HttpStatusPill,
   SkeletonLoader,
+  SmoothAccordion,
   StaggerList,
   StatusBadge,
   formatTimestamp,
@@ -59,6 +64,11 @@ export default function AssetsView({
   const [statusFilter, setStatusFilter] = useState("all");
   const [filteredPage, setFilteredPage] = useState(1);
   const [selectedAsset, setSelectedAsset] = useState(null);
+  const [postureNotesOpen, setPostureNotesOpen] = useState(false);
+
+  useEffect(() => {
+    setPostureNotesOpen(false);
+  }, [selectedAsset]);
 
   useEffect(() => {
     if (initialSearch) {
@@ -83,7 +93,7 @@ export default function AssetsView({
     return poolItems.filter((asset) => {
       if (statusFilter !== "all" && asset.status !== statusFilter) return false;
       if (!q) return true;
-      const techStr = (asset.technologies || []).join(" ").toLowerCase();
+      const techStr = (asset.technologies || asset.tech_stack || []).join(" ").toLowerCase();
       return (
         String(asset.domain || "").toLowerCase().includes(q) ||
         String(asset.program_id || "").toLowerCase().includes(q) ||
@@ -208,9 +218,10 @@ export default function AssetsView({
           {/* Mobile (< md): Clean Hairline-Separated Tappable Rows */}
           <StaggerList className="md:hidden border-t border-[#9D2E57]/[0.12]">
             {visibleItems.map((asset) => {
-              const techs = asset.technologies || [];
+              const techs = asset.technologies || asset.tech_stack || [];
               const hasDrift =
-                Array.isArray(asset.surface_changes) && asset.surface_changes.length > 0;
+                Array.isArray(asset.surface_changes || asset.changes_detected) &&
+                (asset.surface_changes || asset.changes_detected).length > 0;
               return (
                 <EditorialRow
                   key={`mob-${asset.id || asset.domain}`}
@@ -290,7 +301,7 @@ export default function AssetsView({
               </thead>
               <tbody className="divide-y divide-[#9D2E57]/[0.12] border-b border-[#9D2E57]/[0.12] text-sm">
                 {visibleItems.map((asset, idx) => {
-                  const techs = asset.technologies || [];
+                  const techs = asset.technologies || asset.tech_stack || [];
                   const isSelected =
                     (selectedAsset?.id || selectedAsset?.domain) === (asset.id || asset.domain);
                   const hasUpdatedTs = Boolean(asset.updated_at || asset.last_inspected_at);
@@ -319,9 +330,9 @@ export default function AssetsView({
                             </span>
                           )}
                         </div>
-                        {asset.page_title && (
+                        {(asset.page_title || asset.title) && (
                           <div className="text-[11px] text-[#886F7E] font-sans truncate max-w-[280px] mt-0.5">
-                            {asset.page_title}
+                            {asset.page_title || asset.title}
                           </div>
                         )}
                       </td>
@@ -487,6 +498,21 @@ export default function AssetsView({
                 </button>
               </div>
 
+              {(() => {
+                const selectedTechs = selectedAsset.technologies || selectedAsset.tech_stack || [];
+                const selectedHeaders = selectedAsset.security_headers || selectedAsset.headers || {};
+                const selectedTitle = selectedAsset.page_title || selectedAsset.title;
+                const selectedServer = selectedAsset.server_header || selectedHeaders.server;
+                const selectedWayback = selectedAsset.wayback_urls || selectedAsset.archived_sample_paths || [];
+                const selectedChanges = selectedAsset.surface_changes || selectedAsset.change_events || selectedAsset.changes_detected || [];
+                const cnameChain = Array.isArray(selectedAsset.dns_cname_chain) ? selectedAsset.dns_cname_chain : [];
+                const dnsStatus = selectedAsset.dns_status;
+                const corsProbe = selectedAsset.cors_probe && typeof selectedAsset.cors_probe === "object" ? selectedAsset.cors_probe : null;
+                const postureNotes = Array.isArray(selectedAsset.posture_notes) ? selectedAsset.posture_notes : [];
+                const corsArbitraryRisk = Boolean(corsProbe?.arbitrary_origin_reflected && corsProbe?.arbitrary_origin_credentials);
+                const corsNullRisk = Boolean(corsProbe?.null_origin_reflected && corsProbe?.null_origin_credentials);
+
+                return (
               <motion.div
                 variants={drawerSectionsVariants}
                 initial="hidden"
@@ -502,7 +528,7 @@ export default function AssetsView({
                       Page Title
                     </span>
                     <span className="text-[#24141D] font-medium break-words">
-                      {selectedAsset.page_title || "—"}
+                      {selectedTitle || "—"}
                     </span>
                   </div>
                   <div>
@@ -510,21 +536,99 @@ export default function AssetsView({
                       Server Header
                     </span>
                     <span className="text-[#24141D] font-mono break-words">
-                      {selectedAsset.server_header || "—"}
+                      {selectedServer || "—"}
                     </span>
                   </div>
                 </motion.div>
 
+                {cnameChain.length > 0 && (
+                  <motion.div variants={drawerItemVariants} className="space-y-2 border-b border-[#9D2E57]/[0.12] pb-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] flex items-center gap-1.5">
+                        <GitBranch className="w-3.5 h-3.5 text-[#7B4EC9]" />
+                        CNAME Chain ({cnameChain.length})
+                      </h4>
+                      {dnsStatus !== null && dnsStatus !== undefined && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-mono ${
+                            dnsStatus === 3
+                              ? "border-[#F3C4CF] bg-[#FCEBEF] text-[#B8324F] font-semibold"
+                              : "border-[#BBE6D4] bg-[#E8F8F1] text-[#197B58]"
+                          }`}
+                        >
+                          {dnsStatus === 3 ? "NXDOMAIN (Status 3)" : `DNS Status ${dnsStatus}`}
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      {cnameChain.map((hop, idx) => (
+                        <div
+                          key={`${hop}-${idx}`}
+                          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#F9EFF2] border border-[#EBD5DD] text-[11px] font-mono text-[#24141D]"
+                        >
+                          <span className="truncate">
+                            <span className="text-[#886F7E] mr-2">#{idx + 1}</span>
+                            {hop}
+                          </span>
+                          <CopyButton compact text={hop} label="Copy" />
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+
+                {corsProbe && (
+                  <motion.div variants={drawerItemVariants} className="space-y-2 border-b border-[#9D2E57]/[0.12] pb-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] flex items-center gap-1.5">
+                        {corsArbitraryRisk || corsNullRisk ? (
+                          <ShieldAlert className="w-3.5 h-3.5 text-[#B8324F]" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#197B58]" />
+                        )}
+                        CORS Probe Status
+                      </h4>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-mono font-semibold ${
+                          corsArbitraryRisk
+                            ? "border-[#F3C4CF] bg-[#FCEBEF] text-[#B8324F]"
+                            : corsNullRisk
+                            ? "border-[#F5D9A6] bg-[#FEF5E7] text-[#A86416]"
+                            : "border-[#BBE6D4] bg-[#E8F8F1] text-[#197B58]"
+                        }`}
+                      >
+                        {corsArbitraryRisk
+                          ? "Credentialed Origin Reflection"
+                          : corsNullRisk
+                          ? "Credentialed Null Origin"
+                          : "Safe / Not Reflected"}
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#F9EFF2] border border-[#EBD5DD] text-[11px] font-mono text-[#4F3B47] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#886F7E]">Tested Origin</span>
+                        <span className="text-[#24141D] truncate">{corsProbe.tested_origin || "—"}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#886F7E]">ACAO / ACAC</span>
+                        <span className="text-[#24141D] truncate">
+                          {corsProbe.acao || "—"} · credentials={String(Boolean(corsProbe.acac))}
+                        </span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
                 <motion.div variants={drawerItemVariants}>
                   <h4 className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] mb-2 flex items-center gap-1.5">
                     <Radar className="w-3.5 h-3.5 text-[#2668A8]" />
-                    Detected Technologies ({(selectedAsset.technologies || []).length})
+                    Detected Technologies ({selectedTechs.length})
                   </h4>
-                  {(selectedAsset.technologies || []).length === 0 ? (
+                  {selectedTechs.length === 0 ? (
                     <p className="text-xs font-mono text-[#886F7E]">No technologies fingerprinted.</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
-                      {selectedAsset.technologies.map((tech) => (
+                      {selectedTechs.map((tech) => (
                         <span
                           key={tech}
                           className="px-2.5 py-1 rounded-full border border-[#C7DDF6] bg-[#EBF3FC] text-[#2668A8] font-mono text-xs"
@@ -543,27 +647,64 @@ export default function AssetsView({
                     </h4>
                     <CopyButton
                       compact
-                      text={JSON.stringify(selectedAsset.security_headers || {}, null, 2)}
+                      text={JSON.stringify(selectedHeaders, null, 2)}
                       label="Copy Headers"
                     />
                   </div>
                   <pre className="p-3.5 rounded-r-xl border border-[#EBD5DD] border-l-2 border-l-[#C84B70]/50 bg-[#F9EFF2] text-[11px] font-mono text-[#2C1925] overflow-x-auto max-w-full leading-relaxed">
-                    {JSON.stringify(selectedAsset.security_headers || {}, null, 2)}
+                    {JSON.stringify(selectedHeaders, null, 2)}
                   </pre>
                 </motion.div>
+
+                {postureNotes.length > 0 && (
+                  <motion.div variants={drawerItemVariants} className="border-y border-[#9D2E57]/[0.12] py-2">
+                    <button
+                      type="button"
+                      onClick={() => setPostureNotesOpen((prev) => !prev)}
+                      className="w-full py-1.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <span className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] flex items-center gap-2">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            postureNotesOpen ? "rotate-180 text-[#C84B70]" : "text-[#886F7E]"
+                          }`}
+                        />
+                        <span>Posture Notes ({postureNotes.length})</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-[#886F7E]">Quiet header hygiene</span>
+                    </button>
+                    <SmoothAccordion open={postureNotesOpen}>
+                      <div className="pt-2 pb-1 space-y-1.5">
+                        {postureNotes.map((note, idx) => (
+                          <div
+                            key={`${note?.type || idx}-${idx}`}
+                            className="px-3 py-1.5 rounded-lg bg-[#F9EFF2] border border-[#EBD5DD] text-[11px] font-mono text-[#4F3B47] flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate">{note?.title || note?.type || String(note)}</span>
+                            {note?.missing_header && (
+                              <span className="text-[10px] text-[#886F7E] shrink-0">
+                                {note.missing_header}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </SmoothAccordion>
+                  </motion.div>
+                )}
 
                 <motion.div variants={drawerItemVariants}>
                   <h4 className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] mb-2 flex items-center gap-1.5">
                     <Archive className="w-3.5 h-3.5 text-[#A86416]" />
-                    Wayback Historical Endpoints ({(selectedAsset.wayback_urls || []).length})
+                    Wayback Historical Endpoints ({selectedWayback.length})
                   </h4>
-                  {(selectedAsset.wayback_urls || []).length === 0 ? (
+                  {selectedWayback.length === 0 ? (
                     <p className="text-xs font-mono text-[#886F7E]">
                       No Wayback URLs harvested for this asset yet.
                     </p>
                   ) : (
                     <div className="max-h-48 overflow-y-auto border-t border-[#9D2E57]/[0.12] divide-y divide-[#9D2E57]/[0.12]">
-                      {selectedAsset.wayback_urls.map((url) => {
+                      {selectedWayback.map((url) => {
                         const safeHref = safeExternalUrl(url);
                         return (
                           <div
@@ -591,19 +732,21 @@ export default function AssetsView({
                 <motion.div variants={drawerItemVariants}>
                   <h4 className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] mb-2 flex items-center gap-1.5">
                     <GitCompareArrows className="w-3.5 h-3.5 text-[#B8324F]" />
-                    Surface Diff Changes ({(selectedAsset.surface_changes || []).length})
+                    Surface Diff Changes ({selectedChanges.length})
                   </h4>
-                  {(selectedAsset.surface_changes || []).length === 0 ? (
+                  {selectedChanges.length === 0 ? (
                     <p className="text-xs font-mono text-[#886F7E]">
                       No surface mutations recorded across snapshots.
                     </p>
                   ) : (
                     <pre className="p-3.5 rounded-r-xl border border-[#F3C4CF] border-l-2 border-l-[#B8324F]/60 bg-[#FCEBEF]/55 text-[11px] font-mono text-[#2C1925] overflow-x-auto max-w-full leading-relaxed">
-                      {JSON.stringify(selectedAsset.surface_changes, null, 2)}
+                      {JSON.stringify(selectedChanges, null, 2)}
                     </pre>
                   )}
                 </motion.div>
               </motion.div>
+                );
+              })()}
             </motion.div>
           </motion.div>
         )}

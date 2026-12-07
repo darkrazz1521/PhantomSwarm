@@ -35,8 +35,8 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
     return items.filter((p) => {
       const domainCount = p.domain_count ?? (p.in_scope_domains || []).length;
       if (programFilter === "with_scope" && domainCount <= 0) return false;
-      if (programFilter === "bounty" && p.offers_bounties === false) return false;
-      if (programFilter === "vdp" && p.offers_bounties !== false) return false;
+      if (programFilter === "bounty" && p.offers_bounties !== true) return false;
+      if (programFilter === "vdp" && p.offers_bounties === true) return false;
       if (!q) return true;
       return (
         String(p.name || "").toLowerCase().includes(q) ||
@@ -142,10 +142,10 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
               const domainPct = Math.min(100, Math.max(8, domainCount * 8));
               const safeUrl = safeExternalUrl(prog.program_url || prog.url);
               const isHackerOne = String(prog.platform || "").toLowerCase().includes("hacker");
-              const bountyLabel =
-                prog.max_severity ||
-                prog.bounty_range ||
-                (prog.offers_bounties === false ? "VDP" : "Bounty");
+              const isPaidBounty = prog.offers_bounties === true;
+              const bountyLabel = isPaidBounty
+                ? prog.max_severity || prog.bounty_range || "Paid"
+                : "VDP";
               const showAllDomains = Boolean(expandedDomains[progKey]);
               const visibleDomains = showAllDomains ? domains : domains.slice(0, 4);
 
@@ -220,7 +220,15 @@ export default function ProgramsView({ data, loading, error, onRetry }) {
 
                   {/* Bounty Status + Wide Scope Meter + Timestamp */}
                   <div className="flex items-center justify-between lg:justify-end gap-5 lg:shrink-0">
-                    <span className="text-xs font-mono text-[#197B58] font-semibold shrink-0">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full border text-[11px] font-mono font-semibold shrink-0 ${
+                        isPaidBounty
+                          ? programFilter === "bounty"
+                            ? "border-[#197B58] bg-[#E8F8F1] text-[#197B58] shadow-[0_2px_10px_-3px_rgba(25,123,88,0.28)]"
+                            : "border-[#BBE6D4] bg-[#E8F8F1] text-[#197B58]"
+                          : "border-[#9D2E57]/[0.14] bg-[#F5E7EC] text-[#886F7E]"
+                      }`}
+                    >
                       {bountyLabel}
                     </span>
 

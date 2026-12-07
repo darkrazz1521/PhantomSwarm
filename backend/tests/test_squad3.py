@@ -275,7 +275,7 @@ async def test_security_posture_auditor_flags_missing_headers_and_cors_deduplica
         ]
     )
 
-    agent = SecurityPostureAuditorAgent(db=db)
+    agent = SecurityPostureAuditorAgent(db=db, settings=Settings(ENABLE_LOW_VALUE_HEADER_FINDINGS=True))
     res1 = await agent.execute({})
     assert res1["status"] == "success"
     # CSP frame-ancestors replaces XFO; expect HSTS, XCTO, and credentialed CORS.
@@ -303,7 +303,7 @@ async def test_security_posture_auditor_skips_http_and_maps_active_scope_owners(
         {"asset_domain": "shared.example.com", "program_id": "program:a", "is_active": True},
         {"asset_domain": "shared.example.com", "program_id": "program:b", "is_active": True},
     ])
-    result = await SecurityPostureAuditorAgent(db=db).execute({})
+    result = await SecurityPostureAuditorAgent(db=db, settings=Settings(ENABLE_LOW_VALUE_HEADER_FINDINGS=True)).execute({})
     # The HTTP host and credential-less CORS do not generate findings.
     assert result["details"]["findings_created"] == 8
     findings = await db["findings"].find({}).to_list(20)
@@ -568,7 +568,9 @@ async def test_security_posture_auditor_smart_401_403_vs_json_200() -> None:
         ]
     )
 
-    res = await SecurityPostureAuditorAgent(db=db).execute({})
+    res = await SecurityPostureAuditorAgent(
+        db=db, settings=Settings(ENABLE_LOW_VALUE_HEADER_FINDINGS=True)
+    ).execute({})
     assert res["status"] == "success"
     auth_findings = await db["findings"].find({"asset_domain": "auth.api.example.com"}).to_list(10)
     auth_types = {f["finding_type"] for f in auth_findings}

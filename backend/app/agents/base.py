@@ -12,6 +12,61 @@ from typing import Any
 from app.config import Settings, get_settings
 
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", flags=re.IGNORECASE | re.DOTALL)
+HUNTING_PREFERENCES_COLLECTION = "swarm_config"
+HUNTING_PREFERENCES_DOC_ID = "hunting_preferences"
+
+
+async def get_hunting_preferences(
+    db: Any,
+    settings: Settings | None = None,
+) -> dict[str, bool]:
+    """Read runtime hunting preferences from MongoDB swarm_config with Settings fallback."""
+    cfg = settings or get_settings()
+    prefs = {
+        "bounty_only_mode": bool(cfg.BOUNTY_ONLY_MODE),
+        "enable_low_value_header_findings": bool(cfg.ENABLE_LOW_VALUE_HEADER_FINDINGS),
+    }
+    if db is None:
+        return prefs
+    docs = (
+        await db[HUNTING_PREFERENCES_COLLECTION]
+        .find({"_id": HUNTING_PREFERENCES_DOC_ID})
+        .limit(1)
+        .to_list(length=1)
+    )
+    if docs:
+        doc = docs[0]
+        if isinstance(doc.get("bounty_only_mode"), bool):
+            prefs["bounty_only_mode"] = doc["bounty_only_mode"]
+        if isinstance(doc.get("enable_low_value_header_findings"), bool):
+            prefs["enable_low_value_header_findings"] = doc["enable_low_value_header_findings"]
+    return prefs
+
+
+async def update_hunting_preferences(
+    db: Any,
+    settings: Settings | None = None,
+    *,
+    bounty_only_mode: bool | None = None,
+    enable_low_value_header_findings: bool | None = None,
+) -> dict[str, bool]:
+    """Persist runtime hunting preferences in swarm_config and return updated values."""
+    current = await get_hunting_preferences(db, settings)
+    merged = {
+        "bounty_only_mode": bounty_only_mode if isinstance(bounty_only_mode, bool) else current["bounty_only_mode"],
+        "enable_low_value_header_findings": (
+            enable_low_value_header_findings
+            if isinstance(enable_low_value_header_findings, bool)
+            else current["enable_low_value_header_findings"]
+        ),
+    }
+    if db is not None and (isinstance(bounty_only_mode, bool) or isinstance(enable_low_value_header_findings, bool)):
+        await db[HUNTING_PREFERENCES_COLLECTION].update_one(
+            {"_id": HUNTING_PREFERENCES_DOC_ID},
+            {"$set": {**merged, "updated_at": datetime.now(timezone.utc)}},
+            upsert=True,
+        )
+    return merged
 
 
 def ensure_utc(value: Any) -> datetime | None:

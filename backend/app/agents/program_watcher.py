@@ -349,39 +349,50 @@ class ProgramWatcherAgent(BaseAgent):
                 existing_meta[pid] = (row.get("updated_at"), row.get("scope_hash"))
                 existing_rows.append(row)
 
-        unseen_eligible: list[dict[str, Any]] = []
-        changed_eligible: list[tuple[datetime, dict[str, Any]]] = []
-        existing_eligible: list[tuple[datetime, dict[str, Any]]] = []
+        unseen_paid: list[dict[str, Any]] = []
+        unseen_vdp: list[dict[str, Any]] = []
+        changed_paid: list[tuple[datetime, dict[str, Any]]] = []
+        changed_vdp: list[tuple[datetime, dict[str, Any]]] = []
+        existing_paid: list[tuple[datetime, dict[str, Any]]] = []
+        existing_vdp: list[tuple[datetime, dict[str, Any]]] = []
 
         epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
         for prog in interleaved:
             pid = prog["program_id"]
             if not prog["eligible_for_recon"]:
                 continue
+            is_paid = bool(prog.get("offers_bounties"))
             if pid not in existing_meta:
-                unseen_eligible.append(prog)
+                (unseen_paid if is_paid else unseen_vdp).append(prog)
             else:
-                updated_at, _ = existing_meta[pid]
+                updated_at, prev_hash = existing_meta[pid]
                 normalized_updated = ensure_utc(updated_at)
                 sort_ts = normalized_updated if normalized_updated is not None else epoch
-                if existing_meta[pid][1] != prog["scope_hash"]:
-                    changed_eligible.append((sort_ts, prog))
+                if prev_hash != prog["scope_hash"]:
+                    (changed_paid if is_paid else changed_vdp).append((sort_ts, prog))
                 else:
-                    existing_eligible.append((sort_ts, prog))
+                    (existing_paid if is_paid else existing_vdp).append((sort_ts, prog))
 
         del interleaved
 
         limit = max(1, self.settings.PROGRAMS_PER_TICK)
-        selected: list[dict[str, Any]] = []
-        selected.extend(unseen_eligible[:limit])
-        if len(selected) < limit:
-            changed_eligible.sort(key=lambda pair: pair[0])
-            selected.extend(pair[1] for pair in changed_eligible[: limit - len(selected)])
-        if len(selected) < limit:
-            existing_eligible.sort(key=lambda pair: pair[0])
-            selected.extend(pair[1] for pair in existing_eligible[: limit - len(selected)])
+        changed_paid.sort(key=lambda pair: pair[0])
+        existing_paid.sort(key=lambda pair: pair[0])
+        changed_vdp.sort(key=lambda pair: pair[0])
+        existing_vdp.sort(key=lambda pair: pair[0])
 
-        del unseen_eligible, changed_eligible, existing_eligible
+        # Always prioritize paid bounty programs ahead of VDPs so paid targets never starve.
+        ordered_candidates = [
+            *unseen_paid,
+            *(pair[1] for pair in changed_paid),
+            *(pair[1] for pair in existing_paid),
+            *unseen_vdp,
+            *(pair[1] for pair in changed_vdp),
+            *(pair[1] for pair in existing_vdp),
+        ]
+        selected: list[dict[str, Any]] = ordered_candidates[:limit]
+
+        del unseen_paid, unseen_vdp, changed_paid, changed_vdp, existing_paid, existing_vdp, ordered_candidates
 
         ops: list[UpdateOne] = []
         upserted_ids: list[str] = []

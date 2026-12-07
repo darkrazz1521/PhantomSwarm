@@ -57,6 +57,27 @@ def deterministic_triage(finding: dict[str, Any]) -> tuple[bool, str, str]:
             "Low/unknown severity advisory match dismissed under deterministic noise filter.",
         )
 
+    if finding_type == "subdomain_takeover":
+        return (
+            True,
+            "high",
+            "Passive CNAME chain and unclaimed provider signature or NXDOMAIN dual-verified; verify takeover eligibility before reporting.",
+        )
+
+    if finding_type == "cors_credentialed_origin_reflection":
+        return (
+            True,
+            "high",
+            "Endpoint reflects untrusted Origin alongside Access-Control-Allow-Credentials: true; high-risk cross-origin data exposure.",
+        )
+
+    if finding_type == "cors_null_origin_credentials":
+        return (
+            True,
+            "high" if severity == "high" else "medium",
+            "Endpoint accepts Origin: null alongside Access-Control-Allow-Credentials: true; verify authenticated endpoint sensitivity.",
+        )
+
     if finding_type == "wildcard_cors":
         if evidence.get("allow_credentials"):
             return (

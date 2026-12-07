@@ -95,6 +95,9 @@ export default function CommandCenter({
   error,
   togglingAgent,
   tickRunning,
+  huntingPreferences,
+  updatingPreference,
+  onUpdatePreferences,
   onToggleAgent,
   onNavigateTab,
   onInspectAgent,
@@ -272,13 +275,84 @@ export default function CommandCenter({
         </div>
       </section>
 
-      {/* B. Borderless Priority Signals / Hot Targets Strip */}
-      <section className="relative pl-5 border-b border-[#9D2E57]/[0.12] pb-8">
+      {/* B. Borderless Priority Signals / Hot Targets Strip + Hunting Preferences */}
+      <section className="relative pl-5 border-b border-[#9D2E57]/[0.12] pb-8 space-y-5">
         {/* Dusty Rose Left Vertical Beam */}
         <span
           aria-hidden="true"
           className="absolute left-0 top-1 bottom-8 w-[2px] rounded-full bg-[#C84B70]"
         />
+
+        {/* Sleek Borderless Hunting Mode Controls */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#9D2E57]/[0.12] pb-3.5">
+          <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#886F7E]">
+            Priority Signals &amp; Hunting Mode
+          </span>
+
+          <div className="flex flex-wrap items-center gap-5">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(huntingPreferences?.bounty_only_mode ?? true)}
+              disabled={updatingPreference === "bounty_only_mode"}
+              onClick={() =>
+                onUpdatePreferences?.({
+                  bounty_only_mode: !(huntingPreferences?.bounty_only_mode ?? true),
+                })
+              }
+              className="inline-flex items-center gap-2.5 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+            >
+              <span className="text-xs font-mono text-[#4F3B47]">Paid Bounties Only</span>
+              <span
+                className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors duration-200 ${
+                  (huntingPreferences?.bounty_only_mode ?? true)
+                    ? "bg-[#C84B70] border-[#C84B70]"
+                    : "bg-[#E7D5DC] border-[#9D2E57]/[0.14]"
+                }`}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-[#FFFDFD] shadow-sm ${
+                    (huntingPreferences?.bounty_only_mode ?? true) ? "ml-[18px]" : "ml-[2px]"
+                  }`}
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(huntingPreferences?.enable_low_value_header_findings)}
+              disabled={updatingPreference === "enable_low_value_header_findings"}
+              onClick={() =>
+                onUpdatePreferences?.({
+                  enable_low_value_header_findings: !Boolean(
+                    huntingPreferences?.enable_low_value_header_findings,
+                  ),
+                })
+              }
+              className="inline-flex items-center gap-2.5 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+            >
+              <span className="text-xs font-mono text-[#4F3B47]">Low Header Noise</span>
+              <span
+                className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors duration-200 ${
+                  huntingPreferences?.enable_low_value_header_findings
+                    ? "bg-[#C84B70] border-[#C84B70]"
+                    : "bg-[#E7D5DC] border-[#9D2E57]/[0.14]"
+                }`}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-[#FFFDFD] shadow-sm ${
+                    huntingPreferences?.enable_low_value_header_findings ? "ml-[18px]" : "ml-[2px]"
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left: High-CVSS Findings (>= 7.0) */}

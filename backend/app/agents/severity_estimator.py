@@ -51,6 +51,19 @@ def estimate_cvss_details(finding: dict[str, Any], unconfirmed_cve_cap: float = 
         score = source_score
         vector = source_vector or _SEVERITY_BASE.get(raw_sev, _SEVERITY_BASE["low"])[1]
         method = "source_advisory_cvss"
+    elif finding_type == "subdomain_takeover":
+        score = 8.2
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N"
+        method = "heuristic_takeover"
+    elif finding_type == "cors_credentialed_origin_reflection":
+        high_val = bool(domain and _HIGH_VALUE_DOMAIN_RE.search(domain))
+        score = 8.1 if high_val else 7.5
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N"
+        method = "heuristic_cors"
+    elif finding_type == "cors_null_origin_credentials":
+        score = 6.5
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N"
+        method = "heuristic_cors"
     elif finding_type == "wildcard_cors":
         if evidence.get("allow_credentials"):
             score = 6.5
@@ -66,8 +79,8 @@ def estimate_cvss_details(finding: dict[str, Any], unconfirmed_cve_cap: float = 
         score, vector = _SEVERITY_BASE.get(raw_sev, _SEVERITY_BASE["low"])
         method = "heuristic_severity"
 
-    # Context is only a heuristic modifier. Never alter an authoritative CVSS score.
-    if method != "source_advisory_cvss":
+    # Context is only a heuristic modifier. Never alter fixed CVSS scoring paths.
+    if method not in {"source_advisory_cvss", "heuristic_takeover", "heuristic_cors"}:
         if "cve" in finding_type or "cors" in finding_type:
             score += 0.5
         if domain and _HIGH_VALUE_DOMAIN_RE.search(domain):

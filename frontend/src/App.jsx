@@ -124,6 +124,12 @@ export default function App() {
   const [programsLoading, setProgramsLoading] = useState(false);
   const [programsError, setProgramsError] = useState(null);
 
+  const [huntingPreferences, setHuntingPreferences] = useState({
+    bounty_only_mode: true,
+    enable_low_value_header_findings: false,
+  });
+  const [updatingPreference, setUpdatingPreference] = useState(null);
+
   const resetDashboardState = useCallback(() => {
     setOverview(null);
     setAgentsData(null);
@@ -137,6 +143,11 @@ export default function App() {
     setFindingsError(null);
     setReportsError(null);
     setProgramsError(null);
+    setHuntingPreferences({
+      bounty_only_mode: true,
+      enable_low_value_header_findings: false,
+    });
+    setUpdatingPreference(null);
     setSelectedAgentName(null);
     setAssetsInitialSearch("");
     setCinemaMode(false);
@@ -362,6 +373,20 @@ export default function App() {
     }
   }, []);
 
+  const loadHuntingPreferences = useCallback(async () => {
+    try {
+      const prefs = await api.fetchHuntingPreferences();
+      if (prefs && typeof prefs === "object") {
+        setHuntingPreferences({
+          bounty_only_mode: Boolean(prefs.bounty_only_mode),
+          enable_low_value_header_findings: Boolean(prefs.enable_low_value_header_findings),
+        });
+      }
+    } catch {
+      // Fall back to safe defaults if preferences endpoint is unavailable
+    }
+  }, []);
+
   // Hook real-time SSE + live polling telemetry when authenticated
   const handleTickComplete = useCallback(
     async (finishData) => {
@@ -413,6 +438,7 @@ export default function App() {
     loadAssetsPool();
     loadFindings("all");
     loadPrograms();
+    loadHuntingPreferences();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inWorkspace]);
 
@@ -542,6 +568,29 @@ export default function App() {
       }
     } finally {
       setTogglingAgent(null);
+    }
+  };
+
+  const handleUpdateHuntingPreferences = async (patch) => {
+    const key = Object.keys(patch || {})[0] || "preferences";
+    setUpdatingPreference(key);
+    try {
+      const updated = await api.updateHuntingPreferences(patch);
+      setHuntingPreferences({
+        bounty_only_mode: Boolean(updated?.bounty_only_mode),
+        enable_low_value_header_findings: Boolean(updated?.enable_low_value_header_findings),
+      });
+      const detail =
+        key === "bounty_only_mode"
+          ? `Paid Bounties Only ${updated?.bounty_only_mode ? "enabled" : "disabled"}.`
+          : `Low Header Noise ${updated?.enable_low_value_header_findings ? "enabled" : "silenced"}.`;
+      showToast("success", "Hunting Preferences Updated", detail);
+    } catch (err) {
+      if (!err?.isAuthError) {
+        showToast("error", "Preference Update Failed", err?.message || "Unexpected error");
+      }
+    } finally {
+      setUpdatingPreference(null);
     }
   };
 
@@ -973,6 +1022,9 @@ export default function App() {
                   error={overviewError}
                   togglingAgent={togglingAgent}
                   tickRunning={tickRunning}
+                  huntingPreferences={huntingPreferences}
+                  updatingPreference={updatingPreference}
+                  onUpdatePreferences={handleUpdateHuntingPreferences}
                   onToggleAgent={handleToggleAgent}
                   onNavigateTab={handleNavigateTab}
                   onInspectAgent={handleInspectAgent}

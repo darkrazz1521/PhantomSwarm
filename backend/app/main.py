@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
+from app.agents.base import get_hunting_preferences, update_hunting_preferences
 from app.auth import (
     create_access_token,
     verify_access_token,
@@ -109,6 +110,11 @@ class FindingStatusUpdate(BaseModel):
 
 class AgentToggleUpdate(BaseModel):
     enabled: bool
+
+
+class HuntingPreferencesUpdate(BaseModel):
+    bounty_only_mode: bool | None = None
+    enable_low_value_header_findings: bool | None = None
 
 
 def get_database(request: Request) -> Any:
@@ -730,6 +736,35 @@ async def toggle_agent(
         "enabled": body.enabled,
         "disabled_agents": disabled_agents,
     }
+
+
+@app.get("/api/hunting-preferences", dependencies=[Depends(verify_bearer_token)])
+async def read_hunting_preferences(
+    db: Any = Depends(get_database),
+    settings: Settings = Depends(get_runtime_settings),
+) -> dict[str, bool]:
+    """Return active runtime bug bounty prioritization and noise-control flags."""
+    return await get_hunting_preferences(db, settings)
+
+
+@app.patch("/api/hunting-preferences", dependencies=[Depends(verify_bearer_token)])
+async def patch_hunting_preferences(
+    body: HuntingPreferencesUpdate,
+    db: Any = Depends(get_database),
+    settings: Settings = Depends(get_runtime_settings),
+) -> dict[str, bool]:
+    """Update runtime hunting preferences in swarm_config (_id='hunting_preferences')."""
+    if body.bounty_only_mode is None and body.enable_low_value_header_findings is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide bounty_only_mode or enable_low_value_header_findings",
+        )
+    return await update_hunting_preferences(
+        db,
+        settings,
+        bounty_only_mode=body.bounty_only_mode,
+        enable_low_value_header_findings=body.enable_low_value_header_findings,
+    )
 
 
 @app.get("/api/overview", dependencies=[Depends(verify_bearer_token)])

@@ -33,6 +33,27 @@ def deterministic_remediation(finding: dict[str, Any]) -> str:
             "3. Rebuild, redeploy, and verify the updated version metadata in production headers/manifests."
         )
 
+    if finding_type == "subdomain_takeover":
+        provider = evidence.get("provider") or "the external service provider"
+        return (
+            f"1. Remove the dangling DNS `CNAME` record for `{finding.get('asset_domain')}` from your authoritative DNS zone if the resource is decommissioned.\n"
+            f"2. If the host is still required, immediately re-claim or re-provision the target namespace on {provider}.\n"
+            "3. Audit DNS records periodically to verify retired cloud/SaaS endpoints are cleaned up atomically with DNS deletion."
+        )
+
+    if finding_type == "cors_credentialed_origin_reflection":
+        return (
+            "1. Validate the incoming `Origin` header against an explicit allowlist of trusted origins rather than dynamically echoing arbitrary origins.\n"
+            "2. Never combine untrusted `Origin` reflection with `Access-Control-Allow-Credentials: true`.\n"
+            "3. Include `Vary: Origin` on responses carrying origin-specific CORS headers."
+        )
+
+    if finding_type == "cors_null_origin_credentials":
+        return (
+            "1. Remove `null` from allowed CORS origins on authenticated endpoints.\n"
+            "2. Reject requests with `Origin: null` when `Access-Control-Allow-Credentials: true` is enabled and require strict allowlisted HTTPS origins."
+        )
+
     if finding_type == "wildcard_cors":
         return (
             "1. Replace `Access-Control-Allow-Origin: *` with an explicit allowlist of trusted origins.\n"

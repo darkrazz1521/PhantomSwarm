@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, get_hunting_preferences
 from app.agents.domain_utils import matches_out_of_scope, normalize_hostname
 from app.config import Settings
 
@@ -257,21 +257,34 @@ class SubdomainCollectorAgent(BaseAgent):
         ctx = context if context is not None else {}
         limit = max(1, self.settings.DOMAINS_PER_TICK)
 
-        eligible_program_ids = [
-            row["program_id"]
-            async for row in self.db["programs"].find(
-                {"eligible_for_recon": True}, {"_id": 0, "program_id": 1}
-            )
+        prefs = await get_hunting_preferences(self.db, self.settings)
+        eligible_programs = await self.db["programs"].find(
+            {"eligible_for_recon": True},
+            {"_id": 0, "program_id": 1, "offers_bounties": 1},
+        ).to_list(length=5000)
+        bounty_by_program: dict[str, bool] = {
+            str(row["program_id"]): bool(row.get("offers_bounties", False))
+            for row in eligible_programs
             if row.get("program_id")
-        ]
+        }
+        eligible_program_ids = list(bounty_by_program.keys())
+        base_filter: dict[str, Any] = {
+            "program_id": {"$in": eligible_program_ids},
+            "is_active": {"$ne": False},
+        }
+        scope_query: dict[str, Any] = base_filter
+        if prefs["bounty_only_mode"]:
+            paid_program_ids = [pid for pid, is_paid in bounty_by_program.items() if is_paid]
+            paid_or: list[dict[str, Any]] = [{"offers_bounties": True}]
+            if paid_program_ids:
+                paid_or.append({"program_id": {"$in": paid_program_ids}})
+            paid_filter: dict[str, Any] = {"$and": [base_filter, {"$or": paid_or}]}
+            if await self.db["scope_domains"].count_documents(paid_filter) > 0:
+                scope_query = paid_filter
+
         cursor = (
             self.db["scope_domains"]
-            .find(
-                {
-                    "program_id": {"$in": eligible_program_ids},
-                    "is_active": {"$ne": False},
-                }
-            )
+            .find(scope_query)
             .sort([("last_checked_at", 1), ("updated_at", 1)])
             .limit(limit)
         )
@@ -308,6 +321,9 @@ class SubdomainCollectorAgent(BaseAgent):
                 out_patterns = scope_doc.get("out_of_scope_patterns") or []
                 include_apex = bool(scope_doc.get("include_apex"))
                 is_wildcard = bool(scope_doc.get("is_wildcard", True))
+                offers_bounties = bool(
+                    scope_doc.get("offers_bounties", bounty_by_program.get(program_id, False))
+                )
 
                 checked_at = datetime.now(timezone.utc)
                 (
@@ -352,6 +368,7 @@ class SubdomainCollectorAgent(BaseAgent):
                             "root_domain": root_domain,
                             "program_id": program_id,
                             "platform": platform,
+                            "offers_bounties": offers_bounties,
                             "source": asset_source,
                             "sources": [source_used] if source_used else [],
                             "observed_at": checked_at,

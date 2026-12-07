@@ -80,6 +80,7 @@ async def test_api_health_tick_auth_and_overview() -> None:
         ADMIN_PASSWORD="admin-password",
         CRT_SH_RATE_LIMIT_SECONDS=0.0,
         HTTP_ENFORCE_DNS_SAFETY=False,
+        ENABLE_LOW_VALUE_HEADER_FINDINGS=True,
         LLM_API_KEY="",
         TELEGRAM_BOT_TOKEN="",
         TELEGRAM_CHAT_ID="",

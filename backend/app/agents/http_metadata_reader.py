@@ -14,12 +14,16 @@ from typing import Any
 import httpx
 from urllib.parse import urlsplit
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, get_hunting_preferences
 from app.agents.domain_utils import is_valid_domain
 from app.config import Settings
 
 DEFAULT_USER_AGENT = "PhantomSwarm/1.0 (passive-osint)"
-_BODY_EXCERPT_LIMIT = 16384
+_BODY_EXCERPT_LIMIT = 4096
+_DOH_MAX_HOPS = 3
+_DOH_CLOUDFLARE_URL = "https://cloudflare-dns.com/dns-query"
+_DOH_GOOGLE_URL = "https://dns.google/resolve"
+_CORS_TEST_ORIGIN = "https://cors-verify.invalid"
 _SENSITIVE_HEADERS = frozenset({"set-cookie", "authorization", "proxy-authorization", "cookie"})
 _SECRET_RE = re.compile(r"(?i)(api[_-]?key|token|secret|password)\s*[=:]\s*[^\s<>'\"]+")
 
@@ -126,7 +130,17 @@ class HttpMetadataReaderAgent(BaseAgent):
             raw_bytes = bytes(chunks)
             encoding = response.encoding or "utf-8"
             content_type = response.headers.get("content-type", "").lower()
-            body_text = raw_bytes.decode(encoding, errors="replace") if ("text/" in content_type or "html" in content_type or "json" in content_type) else ""
+            body_text = (
+                raw_bytes.decode(encoding, errors="replace")
+                if (
+                    "text/" in content_type
+                    or "html" in content_type
+                    or "json" in content_type
+                    or "xml" in content_type
+                    or not content_type
+                )
+                else ""
+            )
             headers = _normalize_headers(response.headers)
             title, meta_tags, excerpt = parse_html_metadata(body_text)
             excerpt = _SECRET_RE.sub("[REDACTED]", excerpt)
@@ -149,24 +163,138 @@ class HttpMetadataReaderAgent(BaseAgent):
         except (socket.gaierror, ValueError):
             return False
 
-    async def _probe_domain(
+    async def _query_doh_cname_once(
+        self,
+        client: httpx.AsyncClient,
+        name: str,
+    ) -> dict[str, Any] | None:
+        timeout = httpx.Timeout(max(1.0, self.settings.DOH_TIMEOUT_SECONDS))
+        headers = {"Accept": "application/dns-json", "User-Agent": DEFAULT_USER_AGENT}
+        for endpoint in (_DOH_CLOUDFLARE_URL, _DOH_GOOGLE_URL):
+            try:
+                resp = await client.get(
+                    endpoint,
+                    params={"name": name, "type": "CNAME"},
+                    headers=headers,
+                    timeout=timeout,
+                )
+                if resp.status_code != 200:
+                    continue
+                payload = resp.json()
+                if isinstance(payload, dict) and ("Status" in payload or "Answer" in payload):
+                    return payload
+            except Exception:
+                continue
+        return None
+
+    async def _resolve_doh_cname(
+        self,
+        client: httpx.AsyncClient,
+        domain: str,
+    ) -> tuple[list[str], int | None]:
+        """Resolve up to 3 CNAME hops via Cloudflare DoH (Google DNS JSON fallback)."""
+        chain: list[str] = []
+        target_dns_status: int | None = None
+        visited: set[str] = {domain.strip().lower().rstrip(".")}
+        current = domain.strip().lower().rstrip(".")
+
+        for _ in range(_DOH_MAX_HOPS):
+            payload = await self._query_doh_cname_once(client, current)
+            if payload is None:
+                break
+            raw_status = payload.get("Status")
+            if isinstance(raw_status, int):
+                target_dns_status = raw_status
+
+            answers = [
+                ans
+                for ans in (payload.get("Answer") or [])
+                if isinstance(ans, dict) and ans.get("type") == 5 and ans.get("data")
+            ]
+            if not answers:
+                break
+
+            hop_added = False
+            for ans in answers:
+                target = str(ans["data"]).strip().lower().rstrip(".")
+                if not target or target in visited:
+                    continue
+                chain.append(target)
+                visited.add(target)
+                current = target
+                hop_added = True
+                if len(chain) >= _DOH_MAX_HOPS:
+                    break
+            if not hop_added or len(chain) >= _DOH_MAX_HOPS:
+                break
+
+        return chain[:_DOH_MAX_HOPS], target_dns_status
+
+    async def _single_cors_get(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+        origin: str,
+    ) -> tuple[str, bool]:
+        timeout = httpx.Timeout(max(1.0, self.settings.CORS_PROBE_TIMEOUT_SECONDS))
+        try:
+            async with client.stream(
+                "GET",
+                url,
+                timeout=timeout,
+                headers={"User-Agent": DEFAULT_USER_AGENT, "Origin": origin},
+                follow_redirects=False,
+            ) as response:
+                acao = str(response.headers.get("access-control-allow-origin") or "").strip()[:512]
+                acac = (
+                    str(response.headers.get("access-control-allow-credentials") or "")
+                    .strip()
+                    .lower()
+                    == "true"
+                )
+                return acao, acac
+        except Exception:
+            return "", False
+
+    async def _probe_cors(
+        self,
+        client: httpx.AsyncClient,
+        url: str,
+    ) -> dict[str, Any]:
+        """Run up to 2 read-only GET probes for exploitable credentialed CORS reflection."""
+        acao_arb, acac_arb = await self._single_cors_get(client, url, _CORS_TEST_ORIGIN)
+        arbitrary_reflected = acao_arb.lower() == _CORS_TEST_ORIGIN
+        arbitrary_creds = arbitrary_reflected and acac_arb
+
+        if arbitrary_creds:
+            return {
+                "tested_origin": _CORS_TEST_ORIGIN,
+                "acao": acao_arb,
+                "acac": acac_arb,
+                "arbitrary_origin_reflected": arbitrary_reflected,
+                "arbitrary_origin_credentials": True,
+                "null_origin_reflected": False,
+                "null_origin_credentials": False,
+            }
+
+        acao_null, acac_null = await self._single_cors_get(client, url, "null")
+        null_reflected = acao_null.lower() == "null"
+        null_creds = null_reflected and acac_null
+        return {
+            "tested_origin": "null" if null_creds else _CORS_TEST_ORIGIN,
+            "acao": acao_null if null_creds else acao_arb,
+            "acac": acac_null if null_creds else acac_arb,
+            "arbitrary_origin_reflected": arbitrary_reflected,
+            "arbitrary_origin_credentials": False,
+            "null_origin_reflected": null_reflected,
+            "null_origin_credentials": null_creds,
+        }
+
+    async def _probe_http_only(
         self,
         client: httpx.AsyncClient,
         domain: str,
     ) -> dict[str, Any]:
-        if not is_valid_domain(domain):
-            return {
-                "domain": domain,
-                "http_status": None,
-                "headers": {},
-                "title": None,
-                "meta_tags": {},
-                "body_excerpt": "",
-                "final_url": None,
-                "scheme_used": None,
-                "probe_error": "Invalid or disallowed domain target",
-            }
-
         last_error: str | None = None
         for scheme in ("https", "http"):
             url = f"{scheme}://{domain}"
@@ -181,6 +309,7 @@ class HttpMetadataReaderAgent(BaseAgent):
                     if next_url.host != domain or not await self._is_safe_host(next_url.host):
                         raise httpx.RequestError("Redirect leaves authorized safe host")
                     url = str(next_url)
+                cors_probe = await self._probe_cors(client, url) if status_code < 500 else None
                 return {
                     "domain": domain,
                     "http_status": status_code,
@@ -191,6 +320,7 @@ class HttpMetadataReaderAgent(BaseAgent):
                     "final_url": final_url,
                     "scheme_used": scheme,
                     "probe_error": None,
+                    "cors_probe": cors_probe,
                 }
             except httpx.RequestError as exc:
                 last_error = f"{scheme}: {type(exc).__name__}: {exc}"
@@ -208,15 +338,52 @@ class HttpMetadataReaderAgent(BaseAgent):
             "final_url": None,
             "scheme_used": None,
             "probe_error": last_error,
+            "cors_probe": None,
         }
+
+    async def _probe_domain(
+        self,
+        client: httpx.AsyncClient,
+        domain: str,
+    ) -> dict[str, Any]:
+        if not is_valid_domain(domain):
+            return {
+                "domain": domain,
+                "http_status": None,
+                "headers": {},
+                "title": None,
+                "meta_tags": {},
+                "body_excerpt": "",
+                "final_url": None,
+                "scheme_used": None,
+                "probe_error": "Invalid or disallowed domain target",
+                "dns_cname_chain": [],
+                "dns_status": None,
+                "cors_probe": None,
+            }
+
+        http_res, (cname_chain, dns_status) = await asyncio.gather(
+            self._probe_http_only(client, domain),
+            self._resolve_doh_cname(client, domain),
+        )
+        http_res["dns_cname_chain"] = cname_chain
+        http_res["dns_status"] = dns_status
+        return http_res
 
     async def run(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
         ctx = context if context is not None else {}
         limit = max(1, self.settings.MAX_ASSETS_PER_TICK)
+        prefs = await get_hunting_preferences(self.db, self.settings)
+
+        query: dict[str, Any] = {"status": {"$in": ["discovered", "retry_pending"]}}
+        if prefs["bounty_only_mode"] and await self.db["assets"].count_documents(
+            {"offers_bounties": True}
+        ) > 0:
+            query["offers_bounties"] = True
 
         cursor = (
             self.db["assets"]
-            .find({"status": {"$in": ["discovered", "retry_pending"]}})
+            .find(query)
             .sort([("discovered_at", 1)])
             .limit(limit)
         )
@@ -263,6 +430,8 @@ class HttpMetadataReaderAgent(BaseAgent):
             else:
                 failed += 1
 
+            has_dangling_cname = bool(result["dns_cname_chain"] and result["dns_status"] == 3)
+            is_inspectable = result["http_status"] is not None or has_dangling_cname
             await self.db["assets"].update_one(
                 {"domain": domain},
                 {
@@ -275,7 +444,10 @@ class HttpMetadataReaderAgent(BaseAgent):
                         "final_url": result["final_url"],
                         "scheme_used": result["scheme_used"],
                         "probe_error": result["probe_error"],
-                        "status": "inspected" if result["http_status"] is not None else "retry_pending",
+                        "dns_cname_chain": result["dns_cname_chain"],
+                        "dns_status": result["dns_status"],
+                        "cors_probe": result["cors_probe"],
+                        "status": "inspected" if is_inspectable else "retry_pending",
                         "inspected_at": now,
                         "updated_at": now,
                     },

@@ -36,6 +36,23 @@ def _safe_evidence(value: Any) -> Any:
 def _verification_checklist(finding: dict[str, Any]) -> list[str]:
     finding_type = str(finding.get("finding_type") or "").strip().lower()
     domain = str(finding.get("asset_domain") or "")
+    evidence = finding.get("evidence") if isinstance(finding.get("evidence"), dict) else {}
+    repro_cmd = _plain(evidence.get("repro_cmd") or "", 400)
+
+    if finding_type == "subdomain_takeover":
+        provider = _plain(evidence.get("provider") or "the target provider", 100)
+        return [
+            f"- [ ] Confirm the live CNAME delegation for `{domain}` (`{repro_cmd or f'dig +short CNAME {domain}'}`).",
+            f"- [ ] Verify `{provider}` returns an unclaimed error banner or NXDOMAIN rather than live program content.",
+            "- [ ] Confirm the subdomain is in-scope and avoid claiming third-party resources without program authorization.",
+        ]
+
+    if finding_type in {"cors_credentialed_origin_reflection", "cors_null_origin_credentials"}:
+        return [
+            f"- [ ] Run `{repro_cmd or f'curl -i https://{domain}'}` against authenticated or sensitive endpoints.",
+            "- [ ] Confirm the response echoes untrusted `Access-Control-Allow-Origin` paired with `Access-Control-Allow-Credentials: true`.",
+            "- [ ] Demonstrate realistic data sensitivity on an authenticated session before submission.",
+        ]
 
     if finding_type == "cve_match":
         return [
@@ -71,6 +88,7 @@ def build_markdown_report(finding: dict[str, Any], max_evidence_chars: int = 16_
     reasoning = _plain(finding.get("llm_reasoning") or "Triaged via PhantomSwarm pipeline.")
     remediation = str(finding.get("remediation") or "Apply vendor hardening guidance.").replace("\r", "")[:3_000]
     evidence = _safe_evidence(finding.get("evidence") or {})
+    repro_cmd = _plain(evidence.get("repro_cmd") or "", 500) if isinstance(evidence, dict) else ""
     evidence_json = json.dumps(evidence, indent=2, default=str)
     evidence_json = evidence_json.replace("`", "\\u0060")
     if len(evidence_json) > max(256, max_evidence_chars):
@@ -85,6 +103,7 @@ def build_markdown_report(finding: dict[str, Any], max_evidence_chars: int = 16_
     score_confidence = _plain(finding.get("score_confidence") or "estimated")
     score_label = "Source advisory CVSS v3.1 score" if score_method == "source_advisory_cvss" else "Estimated risk score (CVSS-style)"
     verification_note = "\n> **Pre-submission gate:** The affected version is not confirmed. Validate it before submitting this report.\n" if score_confidence == "unconfirmed_version" else ""
+    repro_section = f"## Verification Command\n```bash\n{repro_cmd}\n```\n\n" if repro_cmd else ""
     checklist = "\n".join(_verification_checklist(finding))
 
     return (
@@ -100,6 +119,7 @@ def build_markdown_report(finding: dict[str, Any], max_evidence_chars: int = 16_
         f"- **Finding Type:** `{finding_type}`\n\n"
         f"## Evidence\n"
         f"```json\n{evidence_json}\n```\n\n"
+        f"{repro_section}"
         f"## Impact / Severity\n"
         f"- **Severity:** {severity}\n"
         f"- **{score_label}:** {cvss_score}\n"

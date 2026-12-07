@@ -7,7 +7,7 @@ from typing import Any
 
 from pymongo import UpdateOne
 
-from app.agents.base import BaseAgent
+from app.agents.base import BaseAgent, get_hunting_preferences
 from app.agents.domain_utils import (
     ParsedDomain,
     extract_scope_entry,
@@ -131,6 +131,11 @@ class ScopeParserAgent(BaseAgent):
                 ]
             }
         limit = max(1, self.settings.MAX_PROGRAMS_TO_PARSE_PER_TICK)
+        prefs = await get_hunting_preferences(self.db, self.settings)
+        if prefs["bounty_only_mode"] and await self.db["programs"].count_documents(
+            {"eligible_for_recon": True, "offers_bounties": True}
+        ) > 0:
+            query = {"$and": [query, {"offers_bounties": True}]}
 
         now = datetime.now(timezone.utc)
 
@@ -144,6 +149,7 @@ class ScopeParserAgent(BaseAgent):
         async for prog in cursor:
             program_id = prog["program_id"]
             platform = prog.get("platform", "unknown")
+            offers_bounties = bool(prog.get("offers_bounties", False))
             in_scope_raw = prog.get("in_scope_raw") or []
             out_of_scope_raw = prog.get("out_of_scope_raw") or []
             path_limited_entries = _path_limited_scope_entries(in_scope_raw)
@@ -191,6 +197,7 @@ class ScopeParserAgent(BaseAgent):
                                 "domain": item.domain,
                                 "program_id": program_id,
                                 "platform": platform,
+                                "offers_bounties": offers_bounties,
                                 "eligible_for_recon": True,
                                 "is_wildcard": item.is_wildcard,
                                 "include_apex": item.domain in explicit_apex_domains,
