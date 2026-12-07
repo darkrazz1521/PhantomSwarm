@@ -193,13 +193,85 @@
   background: rgba(192, 132, 252, 0.45);
 }
 
+/* Liquid shifting rose-pearl-orchid typography */
+@keyframes liquidGradientShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.liquid-gradient-text {
+  background-image: linear-gradient(
+    115deg,
+    #fda4af 0%,
+    #fb7185 26%,
+    #f5d0fe 52%,
+    #c084fc 76%,
+    #38bdf8 100%
+  );
+  background-size: 220% 220%;
+  animation: liquidGradientShift 9s ease-in-out infinite;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Slow rotating holographic mirror rings */
+@keyframes specularOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.orbital-mirror-spin {
+  animation: specularOrbitSpin 24s linear infinite;
+  will-change: transform;
+}
+
+.orbital-mirror-spin-reverse {
+  animation: specularOrbitSpin 34s linear infinite reverse;
+  will-change: transform;
+}
+
+/* Full-bleed horizontal neural pipeline marquee */
+@keyframes neuralMarqueeSlide {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.neural-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: neuralMarqueeSlide 42s linear infinite;
+  will-change: transform;
+}
+
+.neural-marquee-wrapper:hover .neural-marquee-track {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aurora-rose,
   .aurora-orchid,
   .aurora-morpho,
   .mirror-glass-card::before,
   .tick-conic-spinner,
-  .skeleton-shimmer::after {
+  .skeleton-shimmer::after,
+  .liquid-gradient-text,
+  .orbital-mirror-spin,
+  .orbital-mirror-spin-reverse,
+  .neural-marquee-track {
     animation: none !important;
   }
   .mirror-glass-card::after {
