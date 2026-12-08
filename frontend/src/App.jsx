@@ -127,6 +127,7 @@ export default function App() {
   const [huntingPreferences, setHuntingPreferences] = useState({
     bounty_only_mode: true,
     enable_low_value_header_findings: false,
+    enable_deep_recon_probes: true,
   });
   const [updatingPreference, setUpdatingPreference] = useState(null);
 
@@ -146,6 +147,7 @@ export default function App() {
     setHuntingPreferences({
       bounty_only_mode: true,
       enable_low_value_header_findings: false,
+      enable_deep_recon_probes: true,
     });
     setUpdatingPreference(null);
     setSelectedAgentName(null);
@@ -380,6 +382,7 @@ export default function App() {
         setHuntingPreferences({
           bounty_only_mode: Boolean(prefs.bounty_only_mode),
           enable_low_value_header_findings: Boolean(prefs.enable_low_value_header_findings),
+          enable_deep_recon_probes: Boolean(prefs.enable_deep_recon_probes ?? true),
         });
       }
     } catch {
@@ -579,10 +582,13 @@ export default function App() {
       setHuntingPreferences({
         bounty_only_mode: Boolean(updated?.bounty_only_mode),
         enable_low_value_header_findings: Boolean(updated?.enable_low_value_header_findings),
+        enable_deep_recon_probes: Boolean(updated?.enable_deep_recon_probes ?? true),
       });
       const detail =
         key === "bounty_only_mode"
           ? `Paid Bounties Only ${updated?.bounty_only_mode ? "enabled" : "disabled"}.`
+          : key === "enable_deep_recon_probes"
+          ? `Deep Recon Probes ${updated?.enable_deep_recon_probes ? "enabled" : "disabled"}.`
           : `Low Header Noise ${updated?.enable_low_value_header_findings ? "enabled" : "silenced"}.`;
       showToast("success", "Hunting Preferences Updated", detail);
     } catch (err) {

@@ -115,6 +115,7 @@ class AgentToggleUpdate(BaseModel):
 class HuntingPreferencesUpdate(BaseModel):
     bounty_only_mode: bool | None = None
     enable_low_value_header_findings: bool | None = None
+    enable_deep_recon_probes: bool | None = None
 
 
 def get_database(request: Request) -> Any:
@@ -754,16 +755,21 @@ async def patch_hunting_preferences(
     settings: Settings = Depends(get_runtime_settings),
 ) -> dict[str, bool]:
     """Update runtime hunting preferences in swarm_config (_id='hunting_preferences')."""
-    if body.bounty_only_mode is None and body.enable_low_value_header_findings is None:
+    if (
+        body.bounty_only_mode is None
+        and body.enable_low_value_header_findings is None
+        and body.enable_deep_recon_probes is None
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Provide bounty_only_mode or enable_low_value_header_findings",
+            detail="Provide at least one hunting preference boolean",
         )
     return await update_hunting_preferences(
         db,
         settings,
         bounty_only_mode=body.bounty_only_mode,
         enable_low_value_header_findings=body.enable_low_value_header_findings,
+        enable_deep_recon_probes=body.enable_deep_recon_probes,
     )
 
 
@@ -781,6 +787,7 @@ async def get_overview(db: Any = Depends(get_database)) -> dict[str, Any]:
         reports_count,
         disabled_agents,
         raw_logs,
+        raw_surface_events,
     ) = await asyncio.gather(
         db["programs"].count_documents({}),
         db["assets"].count_documents({}),
@@ -792,6 +799,7 @@ async def get_overview(db: Any = Depends(get_database)) -> dict[str, Any]:
         db["reports"].count_documents({}),
         get_disabled_agents(db),
         db["agent_logs"].find({}).sort("timestamp", -1).limit(20).to_list(length=20),
+        db["surface_events"].find({}).sort("created_at", -1).limit(10).to_list(length=10),
     )
 
     total_agents_count = len(VALID_AGENT_NAMES)
@@ -809,4 +817,5 @@ async def get_overview(db: Any = Depends(get_database)) -> dict[str, Any]:
         "active_agents_count": active_agents_count,
         "total_agents_count": total_agents_count,
         "agent_logs": [_serialize_doc(log) for log in raw_logs],
+        "first_mover_events": [_serialize_doc(ev) for ev in raw_surface_events],
     }

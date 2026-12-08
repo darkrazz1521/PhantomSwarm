@@ -10,6 +10,7 @@ import {
   Radar,
   ShieldAlert,
   Terminal,
+  Zap,
 } from "lucide-react";
 import {
   CopyButton,
@@ -110,6 +111,9 @@ export default function CommandCenter({
 
   const squads = agentsData?.squads || {};
   const logs = overview?.agent_logs || [];
+  const firstMoverEvents = Array.isArray(overview?.first_mover_events)
+    ? overview.first_mover_events
+    : [];
   const nodeStates = telemetry?.nodeStates || {};
   const activeAgent = telemetry?.activeAgent || null;
 
@@ -323,6 +327,36 @@ export default function CommandCenter({
             <button
               type="button"
               role="switch"
+              aria-checked={Boolean(huntingPreferences?.enable_deep_recon_probes ?? true)}
+              disabled={updatingPreference === "enable_deep_recon_probes"}
+              onClick={() =>
+                onUpdatePreferences?.({
+                  enable_deep_recon_probes: !(huntingPreferences?.enable_deep_recon_probes ?? true),
+                })
+              }
+              className="inline-flex items-center gap-2.5 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+            >
+              <span className="text-xs font-mono text-[#4F3B47]">Deep Recon Probes</span>
+              <span
+                className={`relative inline-flex h-5 w-9 items-center rounded-full border transition-colors duration-200 ${
+                  (huntingPreferences?.enable_deep_recon_probes ?? true)
+                    ? "bg-[#C84B70] border-[#C84B70]"
+                    : "bg-[#E7D5DC] border-[#9D2E57]/[0.14]"
+                }`}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-[#FFFDFD] shadow-sm ${
+                    (huntingPreferences?.enable_deep_recon_probes ?? true) ? "ml-[18px]" : "ml-[2px]"
+                  }`}
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="switch"
               aria-checked={Boolean(huntingPreferences?.enable_low_value_header_findings)}
               disabled={updatingPreference === "enable_low_value_header_findings"}
               onClick={() =>
@@ -440,6 +474,72 @@ export default function CommandCenter({
               </div>
             )}
           </div>
+        </div>
+
+        {/* Sleek Hairline First-Mover Surface Changes Stream */}
+        <div className="border-t border-[#9D2E57]/[0.12] pt-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.18em] text-[#7B4EC9] font-semibold">
+              <Zap className="w-3.5 h-3.5 text-[#C84B70]" />
+              <span>First-Mover Surface Changes</span>
+            </span>
+            <span className="text-[11px] font-mono text-[#886F7E] tabular-nums">
+              {firstMoverEvents.length} recent
+            </span>
+          </div>
+
+          {firstMoverEvents.length === 0 ? (
+            <p className="text-xs font-mono text-[#886F7E] py-1">
+              No newly surfaced hosts, status resurrections, or JS endpoint diffs recorded yet
+            </p>
+          ) : (
+            <div className="divide-y divide-[#9D2E57]/[0.12]">
+              {firstMoverEvents.slice(0, 6).map((ev) => {
+                const evKey = ev.id || ev.dedup_key || `${ev.event_type}-${ev.asset_domain}`;
+                const badgeMeta =
+                  ev.event_type === "asset_came_online"
+                    ? {
+                        label: `${ev.details?.previous_status ?? "offline"} → ${ev.details?.current_status ?? 200}`,
+                        cls: "border-[#BBE6D4] bg-[#E8F8F1] text-[#197B58]",
+                      }
+                    : ev.event_type === "new_js_endpoints"
+                    ? {
+                        label: `+${ev.details?.count ?? (ev.details?.added_endpoints || []).length} New JS APIs`,
+                        cls: "border-[#F5C6D6] bg-[#FCECF1] text-[#C2416B]",
+                      }
+                    : {
+                        label: "New Privileged Host",
+                        cls: "border-[#DACDF8] bg-[#F3EEFD] text-[#7B4EC9]",
+                      };
+
+                return (
+                  <button
+                    key={evKey}
+                    type="button"
+                    onClick={() => onNavigateTab?.("assets", ev.asset_domain)}
+                    className="w-full py-2 flex flex-wrap items-center justify-between gap-2 hover:bg-[#C84B70]/[0.04] text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold shrink-0 ${badgeMeta.cls}`}
+                      >
+                        {badgeMeta.label}
+                      </span>
+                      <span className="font-mono text-xs font-medium text-[#24141D] truncate">
+                        {ev.asset_domain}
+                      </span>
+                      <span className="hidden md:inline text-xs text-[#4F3B47] truncate">
+                        {ev.summary}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono text-[#886F7E] tabular-nums shrink-0">
+                      {formatTimestamp(ev.created_at)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 

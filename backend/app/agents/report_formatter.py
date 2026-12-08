@@ -54,6 +54,32 @@ def _verification_checklist(finding: dict[str, Any]) -> list[str]:
             "- [ ] Demonstrate realistic data sensitivity on an authenticated session before submission.",
         ]
 
+    if finding_type == "leaked_js_secret":
+        js_url = _plain(evidence.get("js_url") or domain, 250)
+        return [
+            f"- [ ] Inspect the referenced JS bundle `{js_url}` around line `{evidence.get('line')}` using `{repro_cmd or 'curl -sL'}`.",
+            "- [ ] Confirm the key is a genuine private/secret credential rather than a public client identifier or test fixture.",
+            "- [ ] Document least-privilege proof of scope/impact without modifying or exfiltrating production data.",
+        ]
+
+    if finding_type == "open_cloud_bucket":
+        return [
+            f"- [ ] Run `{repro_cmd or f'curl -sL https://{domain}'}` to verify public bucket/database listing.",
+            "- [ ] Confirm whether sensitive or non-public objects/keys are readable anonymously.",
+        ]
+
+    if finding_type in {"exposed_git_repository", "exposed_env_file", "exposed_actuator_env", "exposed_sensitive_file"}:
+        return [
+            f"- [ ] Run `{repro_cmd or f'curl -iL https://{domain}'}` and confirm the response is raw artifact content (not an HTML soft-404).",
+            "- [ ] Verify sensitive configuration or source impact cleanly and avoid bulk downloading private data.",
+        ]
+
+    if finding_type in {"graphql_introspection_enabled", "exposed_api_docs"}:
+        return [
+            f"- [ ] Query `{repro_cmd or f'https://{domain}'}` to verify unauthenticated schema/documentation access.",
+            "- [ ] Check whether sensitive/internal mutations or admin routes lack authentication controls.",
+        ]
+
     if finding_type == "cve_match":
         return [
             f"- [ ] Confirm the detected framework/service version on `{domain}` using public response metadata or client asset manifests.",

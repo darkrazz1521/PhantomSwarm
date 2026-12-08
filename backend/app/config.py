@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # Dynamic Hunting Preferences (runtime overridable in swarm_config._id="hunting_preferences")
     BOUNTY_ONLY_MODE: bool = True
     ENABLE_LOW_VALUE_HEADER_FINDINGS: bool = False
+    ENABLE_DEEP_RECON_PROBES: bool = True
 
     # Squad 1 settings
     PROGRAMS_PER_TICK: int = 10
@@ -54,6 +55,9 @@ class Settings(BaseSettings):
     HTTP_PROBE_TIMEOUT_SECONDS: float = 8.0
     DOH_TIMEOUT_SECONDS: float = 4.0
     CORS_PROBE_TIMEOUT_SECONDS: float = 5.0
+    ARTIFACT_PROBE_TIMEOUT_SECONDS: float = 5.0
+    MAX_JS_FILES_PER_ASSET: int = 4
+    MAX_JS_BYTES: int = 524_288
     MAX_ASSETS_PER_TICK: int = 10
     MAX_FINGERPRINT_ASSETS_PER_TICK: int = 50
     MAX_PROBE_BYTES: int = 102400  # 100 KB

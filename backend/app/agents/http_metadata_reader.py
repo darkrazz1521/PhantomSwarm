@@ -17,6 +17,8 @@ from urllib.parse import urlsplit
 from app.agents.base import BaseAgent, get_hunting_preferences
 from app.agents.domain_utils import is_valid_domain
 from app.config import Settings
+from app.utils.artifact_probes import run_artifact_probes
+from app.utils.js_intel import collect_js_intel
 
 DEFAULT_USER_AGENT = "PhantomSwarm/1.0 (passive-osint)"
 _BODY_EXCERPT_LIMIT = 4096
@@ -109,7 +111,7 @@ class HttpMetadataReaderAgent(BaseAgent):
         self,
         client: httpx.AsyncClient,
         url: str,
-    ) -> tuple[int, dict[str, str], str | None, dict[str, str], str, str]:
+    ) -> tuple[int, dict[str, str], str | None, dict[str, str], str, str, str]:
         max_bytes = max(1024, self.settings.MAX_PROBE_BYTES)
         timeout = httpx.Timeout(self.settings.HTTP_PROBE_TIMEOUT_SECONDS)
 
@@ -151,6 +153,7 @@ class HttpMetadataReaderAgent(BaseAgent):
                 meta_tags,
                 excerpt,
                 str(response.url),
+                body_text,
             )
 
     async def _is_safe_host(self, host: str) -> bool:
@@ -294,6 +297,8 @@ class HttpMetadataReaderAgent(BaseAgent):
         self,
         client: httpx.AsyncClient,
         domain: str,
+        *,
+        enable_deep_recon: bool = True,
     ) -> dict[str, Any]:
         last_error: str | None = None
         for scheme in ("https", "http"):
@@ -301,15 +306,38 @@ class HttpMetadataReaderAgent(BaseAgent):
             try:
                 if not await self._is_safe_host(domain):
                     raise httpx.RequestError("Unsafe or unresolvable DNS target")
+                full_body_text = ""
                 for _ in range(max(0, self.settings.HTTP_PROBE_MAX_REDIRECTS) + 1):
-                    status_code, headers, title, meta_tags, excerpt, final_url = await self._fetch_limited(client, url)
+                    status_code, headers, title, meta_tags, excerpt, final_url, full_body_text = await self._fetch_limited(client, url)
                     if status_code not in {301, 302, 303, 307, 308} or "location" not in headers:
                         break
                     next_url = httpx.URL(url).join(headers["location"])
                     if next_url.host != domain or not await self._is_safe_host(next_url.host):
                         raise httpx.RequestError("Redirect leaves authorized safe host")
                     url = str(next_url)
+
                 cors_probe = await self._probe_cors(client, url) if status_code < 500 else None
+                js_intel = None
+                artifact_probes = None
+                recon_intel = None
+                if enable_deep_recon and status_code < 500:
+                    origin_url = f"{scheme}://{domain}"
+                    artifact_probes, recon_intel = await run_artifact_probes(
+                        client,
+                        origin_url,
+                        timeout_seconds=self.settings.ARTIFACT_PROBE_TIMEOUT_SECONDS,
+                    )
+                    if 200 <= status_code < 400 and full_body_text:
+                        js_intel = await collect_js_intel(
+                            client,
+                            html_text=full_body_text,
+                            base_url=final_url or url,
+                            domain=domain,
+                            max_js_files=self.settings.MAX_JS_FILES_PER_ASSET,
+                            max_js_bytes=self.settings.MAX_JS_BYTES,
+                            probe_timeout=self.settings.ARTIFACT_PROBE_TIMEOUT_SECONDS,
+                            is_safe_host_cb=self._is_safe_host,
+                        )
                 return {
                     "domain": domain,
                     "http_status": status_code,
@@ -321,6 +349,9 @@ class HttpMetadataReaderAgent(BaseAgent):
                     "scheme_used": scheme,
                     "probe_error": None,
                     "cors_probe": cors_probe,
+                    "js_intel": js_intel,
+                    "artifact_probes": artifact_probes,
+                    "recon_intel": recon_intel,
                 }
             except httpx.RequestError as exc:
                 last_error = f"{scheme}: {type(exc).__name__}: {exc}"
@@ -339,12 +370,17 @@ class HttpMetadataReaderAgent(BaseAgent):
             "scheme_used": None,
             "probe_error": last_error,
             "cors_probe": None,
+            "js_intel": None,
+            "artifact_probes": None,
+            "recon_intel": None,
         }
 
     async def _probe_domain(
         self,
         client: httpx.AsyncClient,
         domain: str,
+        *,
+        enable_deep_recon: bool = True,
     ) -> dict[str, Any]:
         if not is_valid_domain(domain):
             return {
@@ -360,10 +396,13 @@ class HttpMetadataReaderAgent(BaseAgent):
                 "dns_cname_chain": [],
                 "dns_status": None,
                 "cors_probe": None,
+                "js_intel": None,
+                "artifact_probes": None,
+                "recon_intel": None,
             }
 
         http_res, (cname_chain, dns_status) = await asyncio.gather(
-            self._probe_http_only(client, domain),
+            self._probe_http_only(client, domain, enable_deep_recon=enable_deep_recon),
             self._resolve_doh_cname(client, domain),
         )
         http_res["dns_cname_chain"] = cname_chain
@@ -407,11 +446,17 @@ class HttpMetadataReaderAgent(BaseAgent):
                 headers={"User-Agent": DEFAULT_USER_AGENT},
             )
 
+        enable_deep_recon = prefs["enable_deep_recon_probes"]
+        prev_by_domain = {str(a.get("domain")): a for a in assets if a.get("domain")}
         try:
             semaphore = asyncio.Semaphore(max(1, self.settings.MAX_CONCURRENT_PROBES))
             async def bounded(asset: dict[str, Any]) -> dict[str, Any]:
                 async with semaphore:
-                    return await self._probe_domain(client, asset["domain"])
+                    return await self._probe_domain(
+                        client,
+                        asset["domain"],
+                        enable_deep_recon=enable_deep_recon,
+                    )
             probe_results = await asyncio.gather(*(bounded(asset) for asset in assets))
         finally:
             if owns_client:
@@ -424,6 +469,7 @@ class HttpMetadataReaderAgent(BaseAgent):
 
         for result in probe_results:
             domain = result["domain"]
+            prev_asset = prev_by_domain.get(domain) or {}
             inspected_domains.append(domain)
             if result["http_status"] is not None:
                 reachable += 1
@@ -432,25 +478,35 @@ class HttpMetadataReaderAgent(BaseAgent):
 
             has_dangling_cname = bool(result["dns_cname_chain"] and result["dns_status"] == 3)
             is_inspectable = result["http_status"] is not None or has_dangling_cname
+            update_fields: dict[str, Any] = {
+                "http_status": result["http_status"],
+                "prev_http_status": prev_asset.get("http_status"),
+                "prev_probe_status": prev_asset.get("status"),
+                "headers": result["headers"],
+                "title": result["title"],
+                "meta_tags": result["meta_tags"],
+                "body_excerpt": result["body_excerpt"],
+                "final_url": result["final_url"],
+                "scheme_used": result["scheme_used"],
+                "probe_error": result["probe_error"],
+                "dns_cname_chain": result["dns_cname_chain"],
+                "dns_status": result["dns_status"],
+                "cors_probe": result["cors_probe"],
+                "status": "inspected" if is_inspectable else "retry_pending",
+                "inspected_at": now,
+                "updated_at": now,
+            }
+            if result.get("js_intel") is not None:
+                update_fields["js_intel"] = result["js_intel"]
+            if result.get("artifact_probes") is not None:
+                update_fields["artifact_probes"] = result["artifact_probes"]
+            if result.get("recon_intel") is not None:
+                update_fields["recon_intel"] = result["recon_intel"]
+
             await self.db["assets"].update_one(
                 {"domain": domain},
                 {
-                    "$set": {
-                        "http_status": result["http_status"],
-                        "headers": result["headers"],
-                        "title": result["title"],
-                        "meta_tags": result["meta_tags"],
-                        "body_excerpt": result["body_excerpt"],
-                        "final_url": result["final_url"],
-                        "scheme_used": result["scheme_used"],
-                        "probe_error": result["probe_error"],
-                        "dns_cname_chain": result["dns_cname_chain"],
-                        "dns_status": result["dns_status"],
-                        "cors_probe": result["cors_probe"],
-                        "status": "inspected" if is_inspectable else "retry_pending",
-                        "inspected_at": now,
-                        "updated_at": now,
-                    },
+                    "$set": update_fields,
                     "$inc": {"probe_attempts": 1},
                 },
             )

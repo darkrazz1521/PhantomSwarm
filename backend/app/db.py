@@ -179,6 +179,19 @@ async def ensure_indexes(db: Any) -> None:
         [("status", 1), ("alerted_at", 1), ("alert_next_retry_at", 1)],
         name="idx_reports_alert_schedule",
     )
+    await db["surface_events"].create_index(
+        [("dedup_key", 1)],
+        unique=True,
+        name="idx_surface_events_dedup_unique",
+    )
+    await db["surface_events"].create_index(
+        [("created_at", -1)],
+        name="idx_surface_events_created_at",
+    )
+    await db["surface_events"].create_index(
+        [("notified", 1), ("created_at", 1)],
+        name="idx_surface_events_notified",
+    )
 
 
 def get_db() -> AsyncIOMotorDatabase:

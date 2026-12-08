@@ -64,6 +64,22 @@ def estimate_cvss_details(finding: dict[str, Any], unconfirmed_cve_cap: float = 
         score = 6.5
         vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N"
         method = "heuristic_cors"
+    elif finding_type in {"exposed_env_file", "exposed_sensitive_file", "open_cloud_bucket"}:
+        score = 8.6
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:L"
+        method = "heuristic_pack_b"
+    elif finding_type in {"exposed_actuator_env", "leaked_js_secret"}:
+        score = 8.2
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N"
+        method = "heuristic_pack_b"
+    elif finding_type == "exposed_git_repository":
+        score = 7.5
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        method = "heuristic_pack_b"
+    elif finding_type in {"graphql_introspection_enabled", "exposed_api_docs"}:
+        score = 5.3
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+        method = "heuristic_pack_b"
     elif finding_type == "wildcard_cors":
         if evidence.get("allow_credentials"):
             score = 6.5
@@ -80,7 +96,7 @@ def estimate_cvss_details(finding: dict[str, Any], unconfirmed_cve_cap: float = 
         method = "heuristic_severity"
 
     # Context is only a heuristic modifier. Never alter fixed CVSS scoring paths.
-    if method not in {"source_advisory_cvss", "heuristic_takeover", "heuristic_cors"}:
+    if method not in {"source_advisory_cvss", "heuristic_takeover", "heuristic_cors", "heuristic_pack_b"}:
         if "cve" in finding_type or "cors" in finding_type:
             score += 0.5
         if domain and _HIGH_VALUE_DOMAIN_RE.search(domain):

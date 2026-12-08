@@ -123,6 +123,99 @@ def audit_asset_posture(
             },
         )
 
+    # 1b. Pack B deep recon findings (JS secrets, open buckets, exposed artifacts, sensitive files).
+    js_intel = asset.get("js_intel") if isinstance(asset.get("js_intel"), dict) else {}
+    for secret in js_intel.get("secret_candidates") or []:
+        if not isinstance(secret, dict) or not secret.get("masked_value"):
+            continue
+        findings.append(
+            {
+                "asset_domain": domain,
+                "program_id": owner,
+                "finding_type": "leaked_js_secret",
+                "dedup_key": f"js_secret:{secret.get('type')}:{secret.get('masked_value')}:program:{owner}",
+                "title": f"Redacted {secret.get('type')} secret candidate in JS bundle",
+                "evidence": {
+                    "secret_type": secret.get("type"),
+                    "masked_value": secret.get("masked_value"),
+                    "js_url": secret.get("js_url"),
+                    "line": secret.get("line"),
+                    "context": secret.get("context"),
+                    "repro_cmd": secret.get("repro_cmd"),
+                },
+                "severity": "high",
+                "status": "raw",
+                "llm_reasoning": None,
+                "created_at": now,
+            }
+        )
+
+    for bucket in js_intel.get("open_buckets") or []:
+        if not isinstance(bucket, dict) or not bucket.get("url"):
+            continue
+        findings.append(
+            {
+                "asset_domain": domain,
+                "program_id": owner,
+                "finding_type": "open_cloud_bucket",
+                "dedup_key": f"open_bucket:{bucket.get('url')}:program:{owner}",
+                "title": f"Publicly readable {bucket.get('provider', 'cloud')} bucket",
+                "evidence": {
+                    "provider": bucket.get("provider"),
+                    "bucket_url": bucket.get("url"),
+                    "repro_cmd": bucket.get("repro_cmd"),
+                },
+                "severity": "high",
+                "status": "raw",
+                "llm_reasoning": None,
+                "created_at": now,
+            }
+        )
+
+    artifact_probes = asset.get("artifact_probes") if isinstance(asset.get("artifact_probes"), dict) else {}
+    for art in artifact_probes.get("exposed") or []:
+        if not isinstance(art, dict) or not art.get("finding_type"):
+            continue
+        ftype = str(art["finding_type"])
+        findings.append(
+            {
+                "asset_domain": domain,
+                "program_id": owner,
+                "finding_type": ftype,
+                "dedup_key": f"artifact:{ftype}:program:{owner}",
+                "title": str(art.get("title") or ftype),
+                "evidence": {k: v for k, v in art.items() if k not in {"finding_type", "severity", "title"}},
+                "severity": str(art.get("severity") or "high"),
+                "status": "raw",
+                "llm_reasoning": None,
+                "created_at": now,
+            }
+        )
+
+    wayback_intel = asset.get("wayback_intel") if isinstance(asset.get("wayback_intel"), dict) else {}
+    for live_hit in wayback_intel.get("live_sensitive_files") or []:
+        if not isinstance(live_hit, dict) or not live_hit.get("url"):
+            continue
+        findings.append(
+            {
+                "asset_domain": domain,
+                "program_id": owner,
+                "finding_type": "exposed_sensitive_file",
+                "dedup_key": f"sensitive_file:{live_hit.get('url')}:program:{owner}",
+                "title": f"Live archived sensitive file exposed on {domain}",
+                "evidence": {
+                    "url": live_hit.get("url"),
+                    "status_code": live_hit.get("status_code"),
+                    "content_type": live_hit.get("content_type"),
+                    "repro_cmd": live_hit.get("repro_cmd"),
+                },
+                "severity": "high",
+                "status": "raw",
+                "llm_reasoning": None,
+                "created_at": now,
+            }
+        )
+
     # 2. HTTP-dependent posture and CORS checks.
     is_success_or_redirect = status_code is not None and 200 <= status_code < 400
     is_auth_status = allow_auth_statuses and status_code in _AUTH_STATUSES
@@ -292,6 +385,9 @@ class SecurityPostureAuditorAgent(BaseAgent):
                     "dns_cname_chain": 1,
                     "dns_status": 1,
                     "cors_probe": 1,
+                    "js_intel": 1,
+                    "artifact_probes": 1,
+                    "wayback_intel": 1,
                     "inspected_at": 1,
                 },
             )

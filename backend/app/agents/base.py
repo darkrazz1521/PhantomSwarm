@@ -25,6 +25,7 @@ async def get_hunting_preferences(
     prefs = {
         "bounty_only_mode": bool(cfg.BOUNTY_ONLY_MODE),
         "enable_low_value_header_findings": bool(cfg.ENABLE_LOW_VALUE_HEADER_FINDINGS),
+        "enable_deep_recon_probes": bool(cfg.ENABLE_DEEP_RECON_PROBES),
     }
     if db is None:
         return prefs
@@ -40,6 +41,8 @@ async def get_hunting_preferences(
             prefs["bounty_only_mode"] = doc["bounty_only_mode"]
         if isinstance(doc.get("enable_low_value_header_findings"), bool):
             prefs["enable_low_value_header_findings"] = doc["enable_low_value_header_findings"]
+        if isinstance(doc.get("enable_deep_recon_probes"), bool):
+            prefs["enable_deep_recon_probes"] = doc["enable_deep_recon_probes"]
     return prefs
 
 
@@ -49,6 +52,7 @@ async def update_hunting_preferences(
     *,
     bounty_only_mode: bool | None = None,
     enable_low_value_header_findings: bool | None = None,
+    enable_deep_recon_probes: bool | None = None,
 ) -> dict[str, bool]:
     """Persist runtime hunting preferences in swarm_config and return updated values."""
     current = await get_hunting_preferences(db, settings)
@@ -59,8 +63,17 @@ async def update_hunting_preferences(
             if isinstance(enable_low_value_header_findings, bool)
             else current["enable_low_value_header_findings"]
         ),
+        "enable_deep_recon_probes": (
+            enable_deep_recon_probes
+            if isinstance(enable_deep_recon_probes, bool)
+            else current["enable_deep_recon_probes"]
+        ),
     }
-    if db is not None and (isinstance(bounty_only_mode, bool) or isinstance(enable_low_value_header_findings, bool)):
+    if db is not None and (
+        isinstance(bounty_only_mode, bool)
+        or isinstance(enable_low_value_header_findings, bool)
+        or isinstance(enable_deep_recon_probes, bool)
+    ):
         await db[HUNTING_PREFERENCES_COLLECTION].update_one(
             {"_id": HUNTING_PREFERENCES_DOC_ID},
             {"$set": {**merged, "updated_at": datetime.now(timezone.utc)}},

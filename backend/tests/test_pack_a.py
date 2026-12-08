@@ -57,6 +57,7 @@ async def test_hunting_preferences_endpoints_and_persistence() -> None:
             assert get_default.json() == {
                 "bounty_only_mode": True,
                 "enable_low_value_header_findings": False,
+                "enable_deep_recon_probes": True,
             }
 
             bad_patch = await api_client.patch("/api/hunting-preferences", headers=headers, json={})
@@ -71,6 +72,7 @@ async def test_hunting_preferences_endpoints_and_persistence() -> None:
             assert patch_1.json() == {
                 "bounty_only_mode": True,
                 "enable_low_value_header_findings": True,
+                "enable_deep_recon_probes": True,
             }
 
             stored = await db["swarm_config"].find_one({"_id": "hunting_preferences"})
@@ -87,6 +89,7 @@ async def test_hunting_preferences_endpoints_and_persistence() -> None:
             assert patch_2.json() == {
                 "bounty_only_mode": False,
                 "enable_low_value_header_findings": True,
+                "enable_deep_recon_probes": True,
             }
     finally:
         app.dependency_overrides.clear()

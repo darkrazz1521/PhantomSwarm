@@ -56,6 +56,22 @@ def format_telegram_alert(report: dict[str, Any], max_chars: int = 3_500) -> str
     )
 
 
+def format_first_mover_alert(event: dict[str, Any], max_chars: int = 3_500) -> str:
+    """Format an HTML-safe Telegram alert for a First-Mover Surface Change event."""
+    ev_type = _safe_field(str(event.get("event_type") or "surface_change").upper(), 40)
+    domain = _safe_field(event.get("asset_domain") or "unknown", 253)
+    program = _safe_field(event.get("program_id") or "unspecified", 256)
+    summary = _safe_field(event.get("summary") or "Surface change detected", 400)
+    bounty_tag = "PAID BOUNTY" if event.get("offers_bounties") else "VDP/Target"
+    message = (
+        f"<b>[PhantomSwarm First-Mover] {ev_type} ({bounty_tag})</b>\n"
+        f"<b>Asset:</b> <code>{domain}</code>\n"
+        f"<b>Program:</b> <code>{program}</code>\n"
+        f"<b>Detail:</b> {summary}"
+    )
+    return message[: max(256, min(4_096, max_chars))]
+
+
 class TelegramDispatcherAgent(BaseAgent):
     """Sends Telegram alerts for unalerted reports meeting TELEGRAM_MIN_SEVERITY."""
 
@@ -141,11 +157,20 @@ class TelegramDispatcherAgent(BaseAgent):
             if len(eligible) >= limit:
                 break
 
-        if not eligible:
+        pending_events = (
+            await self.db["surface_events"]
+            .find({"notified": False})
+            .sort([("created_at", 1)])
+            .limit(limit)
+            .to_list(length=limit)
+        )
+
+        if not eligible and not pending_events:
             return {
                 "skipped": False,
                 "alerts_sent": 0,
                 "alerts_failed": 0,
+                "first_mover_alerts_sent": 0,
                 "summary": f"No unalerted reports meeting min severity '{min_sev}'",
             }
 
@@ -157,6 +182,7 @@ class TelegramDispatcherAgent(BaseAgent):
         endpoint = f"https://api.telegram.org/bot{token}/sendMessage"
         sent_count = 0
         failed_count = 0
+        first_mover_sent = 0
 
         try:
             for report in eligible:
@@ -176,6 +202,23 @@ class TelegramDispatcherAgent(BaseAgent):
                         report.get("finding_id"),
                         error,
                     )
+
+            for ev in pending_events:
+                ev_msg = format_first_mover_alert(ev, self.settings.TELEGRAM_MAX_MESSAGE_CHARS)
+                ok, ev_err, ev_msg_id = await self._send_alert(client, endpoint, chat_id, ev_msg)
+                if ok:
+                    ev_filt = {"_id": ev["_id"]} if "_id" in ev else {"dedup_key": ev["dedup_key"]}
+                    await self.db["surface_events"].update_one(
+                        ev_filt,
+                        {"$set": {"notified": True, "notified_at": now, "telegram_message_id": ev_msg_id}},
+                    )
+                    first_mover_sent += 1
+                else:
+                    self.logger.warning(
+                        "Telegram first-mover alert failed for '%s': %s",
+                        ev.get("asset_domain"),
+                        ev_err,
+                    )
         finally:
             if owns_client:
                 await client.aclose()
@@ -184,5 +227,6 @@ class TelegramDispatcherAgent(BaseAgent):
             "skipped": False,
             "alerts_sent": sent_count,
             "alerts_failed": failed_count,
-            "summary": f"Dispatched {sent_count} Telegram alerts (failed={failed_count})",
+            "first_mover_alerts_sent": first_mover_sent,
+            "summary": f"Dispatched {sent_count} Telegram alerts + {first_mover_sent} first-mover alerts (failed={failed_count})",
         }

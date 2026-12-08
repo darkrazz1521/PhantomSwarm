@@ -54,6 +54,37 @@ def deterministic_remediation(finding: dict[str, Any]) -> str:
             "2. Reject requests with `Origin: null` when `Access-Control-Allow-Credentials: true` is enabled and require strict allowlisted HTTPS origins."
         )
 
+    if finding_type == "leaked_js_secret":
+        return (
+            "1. Immediately revoke and rotate the exposed credential at the upstream provider.\n"
+            "2. Remove hardcoded secrets from frontend bundles and move privileged API calls behind an authenticated backend proxy.\n"
+            "3. Purge CDN caches containing the affected JavaScript asset and inspect audit logs for unauthorized usage."
+        )
+
+    if finding_type == "open_cloud_bucket":
+        return (
+            "1. Restrict bucket/database ACLs and IAM/bucket policies to disable anonymous public listing and read access.\n"
+            "2. Enforce least-privilege authenticated access or signed URLs for legitimate asset delivery."
+        )
+
+    if finding_type in {"exposed_git_repository", "exposed_env_file", "exposed_sensitive_file"}:
+        return (
+            "1. Block public web server access to hidden files/directories (`/.git`, `/.env`, backups, SQL/log dumps) immediately.\n"
+            "2. Remove sensitive artifacts from the web root and rotate all credentials/tokens previously present in the file."
+        )
+
+    if finding_type == "exposed_actuator_env":
+        return (
+            "1. Restrict Spring Boot Actuator endpoints (`/actuator/*`) behind internal authentication or disable `/actuator/env` in production.\n"
+            "2. Rotate any secrets or tokens referenced in application configuration."
+        )
+
+    if finding_type in {"graphql_introspection_enabled", "exposed_api_docs"}:
+        return (
+            "1. Disable GraphQL introspection in production environments or restrict `/swagger.json`/`/v3/api-docs` to authenticated internal users.\n"
+            "2. Ensure all documented internal/admin endpoints enforce strict authentication and authorization checks."
+        )
+
     if finding_type == "wildcard_cors":
         return (
             "1. Replace `Access-Control-Allow-Origin: *` with an explicit allowlist of trusted origins.\n"

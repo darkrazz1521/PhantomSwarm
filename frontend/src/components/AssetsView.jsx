@@ -5,10 +5,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Code2,
+  Crosshair,
   ExternalLink,
   GitBranch,
   GitCompareArrows,
   Globe,
+  KeyRound,
   Radar,
   Search,
   ShieldAlert,
@@ -65,9 +68,13 @@ export default function AssetsView({
   const [filteredPage, setFilteredPage] = useState(1);
   const [selectedAsset, setSelectedAsset] = useState(null);
   const [postureNotesOpen, setPostureNotesOpen] = useState(false);
+  const [jsIntelOpen, setJsIntelOpen] = useState(false);
+  const [waybackIntelOpen, setWaybackIntelOpen] = useState(false);
 
   useEffect(() => {
     setPostureNotesOpen(false);
+    setJsIntelOpen(false);
+    setWaybackIntelOpen(false);
   }, [selectedAsset]);
 
   useEffect(() => {
@@ -509,6 +516,55 @@ export default function AssetsView({
                 const dnsStatus = selectedAsset.dns_status;
                 const corsProbe = selectedAsset.cors_probe && typeof selectedAsset.cors_probe === "object" ? selectedAsset.cors_probe : null;
                 const postureNotes = Array.isArray(selectedAsset.posture_notes) ? selectedAsset.posture_notes : [];
+                const jsIntel = selectedAsset.js_intel && typeof selectedAsset.js_intel === "object" ? selectedAsset.js_intel : null;
+                const scriptsScanned = Array.isArray(jsIntel?.scripts_scanned) ? jsIntel.scripts_scanned : [];
+                const exposedMaps = Array.isArray(jsIntel?.exposed_source_maps) ? jsIntel.exposed_source_maps : [];
+                const hiddenEndpoints = Array.isArray(jsIntel?.hidden_endpoints) ? jsIntel.hidden_endpoints : [];
+                const cloudBuckets = Array.isArray(jsIntel?.cloud_buckets) ? jsIntel.cloud_buckets : [];
+                const openBuckets = Array.isArray(jsIntel?.open_buckets) ? jsIntel.open_buckets : [];
+                const secretCandidates = Array.isArray(jsIntel?.secret_candidates) ? jsIntel.secret_candidates : [];
+                const hasJsIntel = Boolean(
+                  scriptsScanned.length ||
+                    exposedMaps.length ||
+                    hiddenEndpoints.length ||
+                    cloudBuckets.length ||
+                    openBuckets.length ||
+                    secretCandidates.length,
+                );
+
+                const waybackIntel =
+                  selectedAsset.wayback_intel && typeof selectedAsset.wayback_intel === "object"
+                    ? selectedAsset.wayback_intel
+                    : null;
+                const huntingParams = waybackIntel?.hunting_params || {};
+                const ssrfUrls = Array.isArray(huntingParams.ssrf_redirect) ? huntingParams.ssrf_redirect : [];
+                const idorUrls = Array.isArray(huntingParams.idor) ? huntingParams.idor : [];
+                const filePathUrls = Array.isArray(huntingParams.file_path) ? huntingParams.file_path : [];
+                const sensitiveArchived = Array.isArray(waybackIntel?.sensitive_file_urls)
+                  ? waybackIntel.sensitive_file_urls
+                  : [];
+                const liveSensitive = Array.isArray(waybackIntel?.live_sensitive_files)
+                  ? waybackIntel.live_sensitive_files
+                  : [];
+                const tokenUrls = Array.isArray(waybackIntel?.token_urls) ? waybackIntel.token_urls : [];
+                const reconIntel =
+                  selectedAsset.recon_intel && typeof selectedAsset.recon_intel === "object"
+                    ? selectedAsset.recon_intel
+                    : null;
+                const robotsPaths = Array.isArray(reconIntel?.robots_interesting_paths)
+                  ? reconIntel.robots_interesting_paths
+                  : [];
+                const apiDocsUrls = Array.isArray(reconIntel?.api_docs_urls) ? reconIntel.api_docs_urls : [];
+                const hasHuntingHitlist = Boolean(
+                  ssrfUrls.length ||
+                    idorUrls.length ||
+                    filePathUrls.length ||
+                    sensitiveArchived.length ||
+                    liveSensitive.length ||
+                    tokenUrls.length ||
+                    robotsPaths.length ||
+                    apiDocsUrls.length,
+                );
                 const corsArbitraryRisk = Boolean(corsProbe?.arbitrary_origin_reflected && corsProbe?.arbitrary_origin_credentials);
                 const corsNullRisk = Boolean(corsProbe?.null_origin_reflected && corsProbe?.null_origin_credentials);
 
@@ -688,6 +744,261 @@ export default function AssetsView({
                             )}
                           </div>
                         ))}
+                      </div>
+                    </SmoothAccordion>
+                  </motion.div>
+                )}
+
+                {hasJsIntel && (
+                  <motion.div variants={drawerItemVariants} className="border-y border-[#9D2E57]/[0.12] py-2">
+                    <button
+                      type="button"
+                      onClick={() => setJsIntelOpen((prev) => !prev)}
+                      className="w-full py-1.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <span className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] flex items-center gap-2">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            jsIntelOpen ? "rotate-180 text-[#C84B70]" : "text-[#886F7E]"
+                          }`}
+                        />
+                        <Code2 className="w-3.5 h-3.5 text-[#7B4EC9]" />
+                        <span>JS Intelligence</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-[#886F7E] tabular-nums">
+                        {scriptsScanned.length} scripts · {hiddenEndpoints.length} APIs · {secretCandidates.length} secrets
+                      </span>
+                    </button>
+                    <SmoothAccordion open={jsIntelOpen}>
+                      <div className="pt-3 pb-2 space-y-4">
+                        <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                          <span className="px-2 py-0.5 rounded-full bg-[#F5E7EC] border border-[#9D2E57]/[0.14] text-[#4F3B47]">
+                            Scripts: {scriptsScanned.length}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#EBF3FC] border border-[#C7DDF6] text-[#2668A8]">
+                            Hidden APIs: {hiddenEndpoints.length}
+                          </span>
+                          {exposedMaps.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FEF5E7] border border-[#F5D9A6] text-[#A86416]">
+                              Source Maps: {exposedMaps.length}
+                            </span>
+                          )}
+                          {cloudBuckets.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#F3EEFD] border border-[#DACDF8] text-[#7B4EC9]">
+                              Cloud Buckets: {cloudBuckets.length}
+                            </span>
+                          )}
+                          {(openBuckets.length > 0 || secretCandidates.length > 0) && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FCEBEF] border border-[#F3C4CF] text-[#B8324F] font-semibold">
+                              Alerts: {openBuckets.length + secretCandidates.length}
+                            </span>
+                          )}
+                        </div>
+
+                        {secretCandidates.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-[#B8324F] flex items-center gap-1">
+                              <KeyRound className="w-3 h-3" />
+                              Redacted Secret Candidates ({secretCandidates.length})
+                            </span>
+                            {secretCandidates.map((sec, idx) => (
+                              <div
+                                key={`${sec.type}-${sec.masked_value}-${idx}`}
+                                className="p-2.5 rounded-xl bg-[#FCEBEF]/70 border border-[#F3C4CF] text-[11px] font-mono space-y-1"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[#B8324F] font-semibold">
+                                    {sec.type}: {sec.masked_value}
+                                  </span>
+                                  <span className="text-[10px] text-[#886F7E]">L{sec.line}</span>
+                                </div>
+                                {sec.context && (
+                                  <p className="text-[10px] text-[#4F3B47] break-all">{sec.context}</p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {exposedMaps.length > 0 && (
+                          <div className="space-y-1">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-[#A86416]">
+                              Exposed .js.map ({exposedMaps.length})
+                            </span>
+                            {exposedMaps.map((mUrl) => {
+                              const safeHref = safeExternalUrl(mUrl);
+                              return (
+                                <div key={mUrl} className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#4F3B47]">
+                                  <span className="truncate">{mUrl}</span>
+                                  {safeHref && (
+                                    <a href={safeHref} target="_blank" rel="noreferrer noopener" className="text-[#C84B70] shrink-0">
+                                      <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {hiddenEndpoints.length > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-mono uppercase tracking-wider text-[#4F3B47]">
+                                Hidden API Endpoints ({hiddenEndpoints.length})
+                              </span>
+                              <CopyButton compact text={hiddenEndpoints.join("\n")} label="Copy All" />
+                            </div>
+                            <div className="max-h-36 overflow-y-auto p-2.5 rounded-xl bg-[#F9EFF2] border border-[#EBD5DD] space-y-1 text-[11px] font-mono text-[#24141D]">
+                              {hiddenEndpoints.map((ep) => (
+                                <div key={ep} className="truncate">
+                                  {ep}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {(cloudBuckets.length > 0 || openBuckets.length > 0) && (
+                          <div className="space-y-1">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-[#7B4EC9]">
+                              Cloud Buckets ({cloudBuckets.length})
+                            </span>
+                            {openBuckets.map((ob) => (
+                              <div key={`open-${ob.url}`} className="px-2.5 py-1.5 rounded-lg bg-[#FCEBEF] border border-[#F3C4CF] text-[11px] font-mono text-[#B8324F] flex items-center justify-between gap-2">
+                                <span className="truncate">OPEN {ob.provider}: {ob.url}</span>
+                                <CopyButton compact text={ob.repro_cmd || ob.url} label="Copy" />
+                              </div>
+                            ))}
+                            {cloudBuckets.map((bUrl) => (
+                              <div key={bUrl} className="text-[11px] font-mono text-[#4F3B47] truncate">
+                                {bUrl}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </SmoothAccordion>
+                  </motion.div>
+                )}
+
+                {hasHuntingHitlist && (
+                  <motion.div variants={drawerItemVariants} className="border-b border-[#9D2E57]/[0.12] pb-2">
+                    <button
+                      type="button"
+                      onClick={() => setWaybackIntelOpen((prev) => !prev)}
+                      className="w-full py-1.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <span className="text-xs font-mono uppercase tracking-wider text-[#4F3B47] flex items-center gap-2">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            waybackIntelOpen ? "rotate-180 text-[#C84B70]" : "text-[#886F7E]"
+                          }`}
+                        />
+                        <Crosshair className="w-3.5 h-3.5 text-[#C84B70]" />
+                        <span>Wayback Hunting Hitlist</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-[#886F7E] tabular-nums">
+                        {ssrfUrls.length + idorUrls.length + filePathUrls.length} params · {robotsPaths.length} robots
+                      </span>
+                    </button>
+                    <SmoothAccordion open={waybackIntelOpen}>
+                      <div className="pt-3 pb-2 space-y-3.5">
+                        {liveSensitive.length > 0 && (
+                          <div className="space-y-1.5">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-[#B8324F] font-semibold">
+                              Live Archived Sensitive Files ({liveSensitive.length})
+                            </span>
+                            {liveSensitive.map((hit) => (
+                              <div key={hit.url} className="px-2.5 py-1.5 rounded-lg bg-[#FCEBEF] border border-[#F3C4CF] text-[11px] font-mono text-[#B8324F] flex items-center justify-between gap-2">
+                                <span className="truncate">{hit.url}</span>
+                                <CopyButton compact text={hit.repro_cmd || hit.url} label="Copy" />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {[
+                          { label: "SSRF / Redirect", list: ssrfUrls, pill: "bg-[#FCECF1] border-[#F5C6D6] text-[#C2416B]" },
+                          { label: "IDOR", list: idorUrls, pill: "bg-[#F3EEFD] border-[#DACDF8] text-[#7B4EC9]" },
+                          { label: "File Path", list: filePathUrls, pill: "bg-[#FEF5E7] border-[#F5D9A6] text-[#A86416]" },
+                        ]
+                          .filter((cat) => cat.list.length > 0)
+                          .map((cat) => (
+                            <div key={cat.label} className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-semibold ${cat.pill}`}>
+                                  {cat.label} ({cat.list.length})
+                                </span>
+                                <CopyButton compact text={cat.list.join("\n")} label="Copy for Burp" />
+                              </div>
+                              <div className="max-h-28 overflow-y-auto p-2 rounded-xl bg-[#F9EFF2] border border-[#EBD5DD] text-[11px] font-mono text-[#4F3B47] space-y-1">
+                                {cat.list.map((u) => (
+                                  <div key={u} className="truncate">{u}</div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+
+                        {sensitiveArchived.length > 0 && (
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-mono uppercase tracking-wider text-[#886F7E]">
+                                Archived Sensitive URLs ({sensitiveArchived.length})
+                              </span>
+                              <CopyButton compact text={sensitiveArchived.join("\n")} label="Copy" />
+                            </div>
+                            <div className="max-h-24 overflow-y-auto text-[11px] font-mono text-[#4F3B47] space-y-0.5">
+                              {sensitiveArchived.slice(0, 8).map((u) => (
+                                <div key={u} className="truncate">{u}</div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {tokenUrls.length > 0 && (
+                          <div className="space-y-1">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-[#886F7E]">
+                              Redacted Token Parameter URLs ({tokenUrls.length})
+                            </span>
+                            <div className="max-h-24 overflow-y-auto text-[11px] font-mono text-[#4F3B47] space-y-0.5">
+                              {tokenUrls.slice(0, 6).map((u) => (
+                                <div key={u} className="truncate">{u}</div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {(robotsPaths.length > 0 || apiDocsUrls.length > 0) && (
+                          <div className="space-y-1.5">
+                            {apiDocsUrls.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {apiDocsUrls.map((dUrl) => (
+                                  <span key={dUrl} className="px-2 py-0.5 rounded-full bg-[#E8F8F1] border border-[#BBE6D4] text-[#197B58] text-[10px] font-mono">
+                                    API Spec: {dUrl}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {robotsPaths.length > 0 && (
+                              <div>
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#886F7E]">
+                                    robots.txt Interesting Paths ({robotsPaths.length})
+                                  </span>
+                                  <CopyButton compact text={robotsPaths.join("\n")} label="Copy" />
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {robotsPaths.map((p) => (
+                                    <span key={p} className="px-2 py-0.5 rounded bg-[#F5E7EC] border border-[#9D2E57]/[0.12] text-[10px] font-mono text-[#4F3B47]">
+                                      {p}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </SmoothAccordion>
                   </motion.div>
